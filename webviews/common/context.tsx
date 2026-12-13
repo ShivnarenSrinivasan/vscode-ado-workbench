@@ -43,6 +43,10 @@ export class PRContext {
 	public searchPullRequests = (query: string): Promise<{ id: number; title: string; status: number }[]> =>
 		this.postMessage({ command: 'pr.search-pullRequests', args: { query } });
 
+	// Fetch an authenticated ADO-hosted image (e.g. PR attachment) as a data: URI via the extension host.
+	public fetchImage = (url: string): Promise<{ dataUri?: string }> =>
+		this.postMessage({ command: 'pr.fetch-image', args: { url } });
+
 	public checkout = () => this.postMessage({ command: 'pr.checkout' });
 
 	public copyLink = () => this.postMessage({ command: 'pr.copy-link' });

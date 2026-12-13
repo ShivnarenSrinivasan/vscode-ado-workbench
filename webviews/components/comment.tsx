@@ -17,6 +17,7 @@ import { nbsp, Spaced } from './space';
 import { Timestamp } from './timestamp';
 import { AuthorLink, Avatar } from './user';
 import { PullRequestVote } from '../../src/azdo/interface';
+import { decodeImageSize, isAzdoImageUrl, normalizeMarkdownImages } from '../../src/common/markdownImages';
 import { resolveMentions } from '../../src/common/mentions';
 import { PullRequest, ReviewType } from '../common/cache';
 import PullRequestContext from '../common/context';
@@ -243,6 +244,89 @@ export interface Embodied {
 	body?: string;
 }
 
+// Client-side cache of resolved ADO attachment image URL -> data: URI so re-renders never flicker
+// or re-post to the extension host.
+const resolvedImageCache = new Map<string, string>();
+
+const MarkdownImage = ({ src, alt, title }: { src?: string; alt?: string; title?: string }) => {
+	const { fetchImage, pr } = useContext(PullRequestContext);
+	const { src: cleanSrc, width, height } = decodeImageSize(src ?? '');
+	const needsAuth = isAzdoImageUrl(cleanSrc, pr?.url);
+	const [resolvedSrc, setResolvedSrc] = useState<string | undefined>(() =>
+		needsAuth ? resolvedImageCache.get(cleanSrc) : cleanSrc,
+	);
+	const [failed, setFailed] = useState(false);
+
+	useEffect(() => {
+		setFailed(false);
+		if (!cleanSrc) {
+			setResolvedSrc(undefined);
+			return;
+		}
+		if (!needsAuth) {
+			setResolvedSrc(cleanSrc);
+			return;
+		}
+		const cached = resolvedImageCache.get(cleanSrc);
+		if (cached) {
+			setResolvedSrc(cached);
+			return;
+		}
+		setResolvedSrc(undefined);
+		let cancelled = false;
+		fetchImage(cleanSrc)
+			.then(res => {
+				if (cancelled) {
+					return;
+				}
+				if (res?.dataUri) {
+					resolvedImageCache.set(cleanSrc, res.dataUri);
+					setResolvedSrc(res.dataUri);
+				} else {
+					setFailed(true);
+				}
+			})
+			.catch(() => {
+				if (!cancelled) {
+					setFailed(true);
+				}
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [cleanSrc, needsAuth, fetchImage]);
+
+	if (!cleanSrc) {
+		return null;
+	}
+	if (failed) {
+		return (
+			<a className="markdown-image-fallback" href={cleanSrc} title={title}>
+				{alt || cleanSrc}
+			</a>
+		);
+	}
+	if (needsAuth && !resolvedSrc) {
+		return <span className="markdown-image-loading">Loading image…</span>;
+	}
+	const sizeStyle: React.CSSProperties | undefined =
+		width || height
+			? {
+					...(width && { width: `${width}px` }),
+					...(height && { height: `${height}px` }),
+				}
+			: undefined;
+	return (
+		<img
+			src={resolvedSrc}
+			alt={alt ?? ''}
+			title={title}
+			style={sizeStyle}
+			onError={() => setFailed(true)}
+		/>
+	);
+};
+
 const renderers = {
 	code: ({ language, value }: { language?: string; value?: string }) => {
 		// UX-03: match the editor theme instead of hardcoding dracula (purple-on-dark inside a light
@@ -258,6 +342,7 @@ const renderers = {
 			/>
 		);
 	},
+	image: MarkdownImage,
 };
 
 export const CommentBody = ({ commentContent, commentId, threadId, bodyHTML, body }: Embodied) => {
@@ -279,7 +364,8 @@ export const CommentBody = ({ commentContent, commentId, threadId, bodyHTML, bod
 	const repoWebUrl = pr.url?.replace(/\/pullrequest\/\d+$/i, '');
 	const withMentions = resolveMentions(body ?? '', buildMentionNameMap(pr));
 	const withWorkItems = linkifyWorkItems(withMentions, pr.workItems);
-	const resolvedBody = linkifyPullRequests(withWorkItems, pr.relatedPRs, repoWebUrl);
+	const withPullRequests = linkifyPullRequests(withWorkItems, pr.relatedPRs, repoWebUrl);
+	const resolvedBody = normalizeMarkdownImages(withPullRequests);
 	// const renderedBody = <div dangerouslySetInnerHTML={{ __html: bodyHTML }} />;
 	const renderedBody = <ReactMarkdown renderers={renderers} plugins={[gfm]} children={resolvedBody} />;
 	const containsSuggestion = (body || bodyHTML || '').includes('```diff');

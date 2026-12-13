@@ -24,6 +24,7 @@ import Logger from '../common/logger';
 import { formatError } from '../common/utils';
 import { getNonce, IRequestMessage, WebviewBase } from '../common/webview';
 import { AUTO_COMPLETE_CLEAR_ID, SETTINGS_NAMESPACE } from '../constants';
+import { fetchAuthenticatedImageAsDataUri } from './avatarCache';
 import { User } from './entitlementApi';
 import { FolderRepositoryManager } from './folderRepositoryManager';
 import { IRawFileChange, MergeMethod, MergeMethodsAvailability, PullRequestCompletion, ReviewState } from './interface';
@@ -560,6 +561,11 @@ export class PullRequestOverviewPanel extends WebviewBase {
 		}
 	}
 
+	private async fetchImage(message: IRequestMessage<{ url: string }>): Promise<void> {
+		const dataUri = await fetchAuthenticatedImageAsDataUri(message.args?.url);
+		this._replyMessage(message, { dataUri });
+	}
+
 	// Blob fetch for a single excerpt; a failure yields undefined so only that thread loses its
 	// excerpt rather than the whole timeline.
 	private async getFileContentOrUndefined(sha: string): Promise<string | undefined> {
@@ -621,6 +627,9 @@ export class PullRequestOverviewPanel extends WebviewBase {
 		}
 		if (message.command === 'pr.open-all-diffs') {
 			return this.openAllDiffs(message);
+		}
+		if (message.command === 'pr.fetch-image') {
+			return this.fetchImage(message);
 		}
 		switch (message.command) {
 			case 'pr.checkout':
