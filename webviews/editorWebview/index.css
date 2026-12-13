@@ -809,6 +809,22 @@ body .comment-form .form-actions button {
 	font-style: italic;
 }
 
+.comment-body img {
+	max-width: 100%;
+	height: auto;
+	border-radius: var(--azdo-radius-sm, 3px);
+}
+
+.comment-body .markdown-image-loading {
+	color: var(--azdo-muted);
+	font-style: italic;
+	font-size: 12px;
+}
+
+.comment-body .markdown-image-fallback {
+	word-break: break-all;
+}
+
 blockquote {
 	display: block;
 	flex-direction: column;
