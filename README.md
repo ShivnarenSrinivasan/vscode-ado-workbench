@@ -1,8 +1,8 @@
-# Azure DevOps Pull Requests (Multi-Project)
+# Azure DevOps Workbench
 
-Review, unblock, and complete Azure DevOps pull requests without leaving VS Code.
+All-in-one Azure DevOps extension for VS Code — pull requests, code reviews, branch policies, and boards.
 
-> **Maintained fork**: an actively maintained fork of [ankitbko/vscode-pull-request-azdo](https://github.com/ankitbko/vscode-pull-request-azdo), carrying the extension forward. All credit for the original goes to its author. Bug reports and feature requests: [zachristmas/vscode-pull-request-azdo/issues](https://github.com/zachristmas/vscode-pull-request-azdo/issues).
+> **Attribution**: Built on the MIT-licensed codebase of [zachristmas/vscode-pull-request-azdo](https://github.com/zachristmas/vscode-pull-request-azdo), [ankitbko/vscode-pull-request-azdo](https://github.com/ankitbko/vscode-pull-request-azdo), and [microsoft/vscode-pull-request-github](https://github.com/microsoft/vscode-pull-request-github), with boards/work-item workflow inspiration from [CompN3rd/ADOExt](https://github.com/CompN3rd/ADOExt). See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) and [LICENSE](./LICENSE). Bug reports and feature requests: [ShivnarenSrinivasan/vscode-ado-workbench/issues](https://github.com/ShivnarenSrinivasan/vscode-ado-workbench/issues).
 
 Works with git repositories on Azure DevOps Services (dev.azure.com). TFVC is not supported.
 

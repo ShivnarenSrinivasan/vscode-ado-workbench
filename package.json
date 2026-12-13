@@ -1,17 +1,17 @@
 {
-	"name": "azdo-pull-requests-multiproject",
-	"displayName": "AzDO Pull Requests (Multi-Project)",
-	"description": "Pull Request Provider for Azure DevOps with multi-project workspace support. Fork of ankitbko/vscode-pull-request-azdo.",
+	"name": "vscode-ado-workbench",
+	"displayName": "Azure DevOps Workbench",
+	"description": "All-in-one Azure DevOps workbench for VS Code: pull requests, code reviews, branch policies, and boards.",
 	"icon": "resources/icons/azdo_logo.png",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/zachristmas/vscode-pull-request-azdo"
+		"url": "https://github.com/ShivnarenSrinivasan/vscode-ado-workbench"
 	},
 	"bugs": {
-		"url": "https://github.com/zachristmas/vscode-pull-request-azdo/issues"
+		"url": "https://github.com/ShivnarenSrinivasan/vscode-ado-workbench/issues"
 	},
 	"enableProposedApi": false,
-	"version": "2.9.0",
+	"version": "0.1.0",
 	"packageManager": "pnpm@10.3.0",
 	"pnpm": {
 		"onlyBuiltDependencies": [
@@ -20,7 +20,7 @@
 			"keytar"
 		]
 	},
-	"publisher": "ZacharyChristmas",
+	"publisher": "ShivnarenSrinivasan",
 	"engines": {
 		"vscode": "^1.97.0"
 	},
