@@ -10,6 +10,7 @@
 				"--extensionDevelopmentPath=${workspaceFolder}",
 				"--disable-extension=GitHub.vscode-pull-request-github"
 			],
+			"preLaunchTask": "pnpm: compile",
 			"skipFiles": [
 				"<node_internals>/**/*.js",
 				"**/node_modules/**/*.js"
@@ -48,13 +49,13 @@
 			"runtimeExecutable": "${execPath}",
 			"args": [
 				"--extensionDevelopmentPath=${workspaceFolder}",
-				"--disable-extension=GitHub.vscode-pull-request-github",
+				"--disable-extension=GitHub.vscode-pull-request-github"
 			],
 			"skipFiles": [
 				"<node_internals>/**/*.js",
 				"**/node_modules/**/*.js"
 			],
-			"preLaunchTask": "npm: watch",
+			"preLaunchTask": "pnpm: watch",
 			"smartStep": true,
 			"sourceMaps": true,
 			"outFiles": [
@@ -70,12 +71,13 @@
 			"args": [
 				"--extensionDevelopmentPath=${workspaceFolder}",
 				"--disable-extension=GitHub.vscode-pull-request-github",
+				"--disable-extension=GitHub.vscode-pull-request-github-insiders"
 			],
 			"skipFiles": [
 				"<node_internals>/**/*.js",
 				"**/node_modules/**/*.js"
 			],
-			"preLaunchTask": "npm: watch",
+			"preLaunchTask": "pnpm: watch",
 			"smartStep": true,
 			"sourceMaps": true,
 			"outFiles": [
@@ -94,7 +96,7 @@
 				"--disable-extension=GitHub.vscode-pull-request-github-insiders",
 				"--disable-extensions"
 			],
-			"preLaunchTask": "npm: compile:test",
+			"preLaunchTask": "pnpm: compile:test",
 			"smartStep": true,
 			"sourceMaps": true,
 			"outFiles": [
