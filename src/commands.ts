@@ -208,7 +208,7 @@ async function submitVoteToPullRequest(
 	}
 	try {
 		await pullRequestModel.submitVote(vote);
-		vscode.commands.executeCommand('azdopr.refreshList');
+		vscode.commands.executeCommand('adoWorkbench.refreshList');
 		PullRequestOverviewPanel.refresh();
 		_onDidUpdatePR.fire();
 	} catch (e) {
@@ -227,19 +227,19 @@ export function registerCommands(
 	tree: PullRequestsTreeDataProvider,
 ) {
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.openDashboardPage', () => {
+		vscode.commands.registerCommand('adoWorkbench.openDashboardPage', () => {
 			PullRequestDashboardPanel.createOrShow(context.extensionPath, reposManager, telemetry, workItem, azdoUserManager);
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.signout', async () => {
+		vscode.commands.registerCommand('adoWorkbench.signout', async () => {
 			credentialStore.logout();
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.openPullRequestInAzdo', async (e: PullRequestArg) => {
+		vscode.commands.registerCommand('adoWorkbench.openPullRequestInAzdo', async (e: PullRequestArg) => {
 			if (!e) {
 				const activePullRequests: PullRequestModel[] = reposManager.folderManagers
 					.map(folderManager => folderManager.activePullRequest!)
@@ -260,7 +260,7 @@ export function registerCommands(
 			/* __GDPR__
 			"pr.openInAzdo" : {}
 		*/
-			telemetry.sendTelemetryEvent('azdopr.openInAzdo');
+			telemetry.sendTelemetryEvent('adoWorkbench.openInAzdo');
 		}),
 	);
 
@@ -286,29 +286,29 @@ export function registerCommands(
 	};
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.createPullRequest', async () => {
+		vscode.commands.registerCommand('adoWorkbench.createPullRequest', async () => {
 			await createPullRequestForActiveFolder(false);
 
 			/* __GDPR__
-			"azdopr.createPullRequest" : {}
+			"adoWorkbench.createPullRequest" : {}
 		*/
-			telemetry.sendTelemetryEvent('azdopr.createPullRequest');
+			telemetry.sendTelemetryEvent('adoWorkbench.createPullRequest');
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.createDraftPullRequest', async () => {
+		vscode.commands.registerCommand('adoWorkbench.createDraftPullRequest', async () => {
 			await createPullRequestForActiveFolder(true);
 
 			/* __GDPR__
-			"azdopr.createDraftPullRequest" : {}
+			"adoWorkbench.createDraftPullRequest" : {}
 		*/
-			telemetry.sendTelemetryEvent('azdopr.createDraftPullRequest');
+			telemetry.sendTelemetryEvent('adoWorkbench.createDraftPullRequest');
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.copyPullRequestUrl', async (e?: PullRequestArg) => {
+		vscode.commands.registerCommand('adoWorkbench.copyPullRequestUrl', async (e?: PullRequestArg) => {
 			const pullRequestModel = await resolveTargetPullRequest(reposManager, e);
 			if (!pullRequestModel) {
 				return;
@@ -317,14 +317,14 @@ export function registerCommands(
 			vscode.window.showInformationMessage('Pull request URL copied to clipboard.');
 
 			/* __GDPR__
-			"azdopr.copyPullRequestUrl" : {}
+			"adoWorkbench.copyPullRequestUrl" : {}
 		*/
-			telemetry.sendTelemetryEvent('azdopr.copyPullRequestUrl');
+			telemetry.sendTelemetryEvent('adoWorkbench.copyPullRequestUrl');
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.copyVscodeDeepLink', async (e?: PullRequestArg) => {
+		vscode.commands.registerCommand('adoWorkbench.copyVscodeDeepLink', async (e?: PullRequestArg) => {
 			const pullRequestModel = await resolveTargetPullRequest(reposManager, e);
 			if (!pullRequestModel) {
 				return;
@@ -340,14 +340,14 @@ export function registerCommands(
 			vscode.window.showInformationMessage('VS Code deep link copied to clipboard.');
 
 			/* __GDPR__
-			"azdopr.copyVscodeDeepLink" : {}
+			"adoWorkbench.copyVscodeDeepLink" : {}
 		*/
-			telemetry.sendTelemetryEvent('azdopr.copyVscodeDeepLink');
+			telemetry.sendTelemetryEvent('adoWorkbench.copyVscodeDeepLink');
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.copyShareableLink', async (e?: PullRequestArg) => {
+		vscode.commands.registerCommand('adoWorkbench.copyShareableLink', async (e?: PullRequestArg) => {
 			const pullRequestModel = await resolveTargetPullRequest(reposManager, e);
 			if (!pullRequestModel) {
 				return;
@@ -374,15 +374,15 @@ export function registerCommands(
 			vscode.window.showInformationMessage('Shareable link copied to clipboard.');
 
 			/* __GDPR__
-			"azdopr.copyShareableLink" : {}
+			"adoWorkbench.copyShareableLink" : {}
 		*/
-			telemetry.sendTelemetryEvent('azdopr.copyShareableLink');
+			telemetry.sendTelemetryEvent('adoWorkbench.copyShareableLink');
 		}),
 	);
 
 	context.subscriptions.push(
 		vscode.commands.registerCommand(
-			'azdopr.copyFileLinkInPullRequest',
+			'adoWorkbench.copyFileLinkInPullRequest',
 			async (e?: RemoteFileChangeNode | GitFileChangeNode | InMemFileChangeNode) => {
 				const target = await resolvePullRequestFileTarget(reposManager, e);
 				if (!target) {
@@ -403,15 +403,15 @@ export function registerCommands(
 				);
 
 				/* __GDPR__
-			"azdopr.copyFileLinkInPullRequest" : {}
+			"adoWorkbench.copyFileLinkInPullRequest" : {}
 		*/
-				telemetry.sendTelemetryEvent('azdopr.copyFileLinkInPullRequest');
+				telemetry.sendTelemetryEvent('adoWorkbench.copyFileLinkInPullRequest');
 			},
 		),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdoreview.suggestDiff', async e => {
+		vscode.commands.registerCommand('adoWorkbench.suggestDiff', async e => {
 			try {
 				const folderManager = await chooseItem<FolderRepositoryManager>(reposManager.folderManagers, itemValue =>
 					pathLib.basename(itemValue.repository.rootUri.fsPath),
@@ -473,19 +473,19 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.openFileInAzdo', (e: GitFileChangeNode) => {
+		vscode.commands.registerCommand('adoWorkbench.openFileInAzdo', (e: GitFileChangeNode) => {
 			vscode.commands.executeCommand('vscode.open', vscode.Uri.parse(e.blobUrl!));
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.copyCommitHash', (e: CommitNode) => {
+		vscode.commands.registerCommand('adoWorkbench.copyCommitHash', (e: CommitNode) => {
 			vscode.env.clipboard.writeText(e.sha);
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.openOriginalFile', async (e: GitFileChangeNode) => {
+		vscode.commands.registerCommand('adoWorkbench.openOriginalFile', async (e: GitFileChangeNode) => {
 			// if this is an image, encode it as a base64 data URI
 			const folderManager = reposManager.getManagerForPullRequestModel(e.pullRequest);
 			if (folderManager) {
@@ -496,14 +496,14 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.openModifiedFile', (e: GitFileChangeNode) => {
+		vscode.commands.registerCommand('adoWorkbench.openModifiedFile', (e: GitFileChangeNode) => {
 			vscode.commands.executeCommand('vscode.open', e.filePath);
 		}),
 	);
 
 	context.subscriptions.push(
 		vscode.commands.registerCommand(
-			'azdopr.openDiffView',
+			'adoWorkbench.openDiffView',
 			async (fileChangeNode: GitFileChangeNode | InMemFileChangeNode) => {
 				const folderManager = reposManager.getManagerForPullRequestModel(fileChangeNode.pullRequest);
 				if (!folderManager) {
@@ -515,7 +515,7 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.openAllDiffs', async (pr?: PullRequestArg) => {
+		vscode.commands.registerCommand('adoWorkbench.openAllDiffs', async (pr?: PullRequestArg) => {
 			const pullRequest = await resolveTargetPullRequest(reposManager, pr);
 			if (!pullRequest) {
 				return;
@@ -533,7 +533,7 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.deleteLocalBranch', async (e: PRNode) => {
+		vscode.commands.registerCommand('adoWorkbench.deleteLocalBranch', async (e: PRNode) => {
 			const folderManager = reposManager.getManagerForPullRequestModel(e.pullRequestModel);
 			if (!folderManager) {
 				return;
@@ -571,7 +571,7 @@ export function registerCommands(
 					"message" : { "classification": "CallstackOrException", "purpose": "PerformanceAndHealth" }
 				}
 			*/
-				telemetry.sendTelemetryErrorEvent('azdopr.deleteLocalPullRequest.failure', {
+				telemetry.sendTelemetryErrorEvent('adoWorkbench.deleteLocalPullRequest.failure', {
 					message: formatError(error),
 				});
 				await vscode.window.showErrorMessage(`Deleting local pull request branch failed: ${formatError(error)}`);
@@ -579,15 +579,15 @@ export function registerCommands(
 				/* __GDPR__
 				"pr.deleteLocalPullRequest.success" : {}
 			*/
-				telemetry.sendTelemetryEvent('azdopr.deleteLocalPullRequest.success');
+				telemetry.sendTelemetryEvent('adoWorkbench.deleteLocalPullRequest.success');
 				// fire and forget
-				vscode.commands.executeCommand('azdopr.refreshList');
+				vscode.commands.executeCommand('adoWorkbench.refreshList');
 			}
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.checkoutById', async () => {
+		vscode.commands.registerCommand('adoWorkbench.checkoutById', async () => {
 			const input = await vscode.window.showInputBox({
 				prompt: vscode.l10n.t('Pull request ID to checkout'),
 				placeHolder: vscode.l10n.t('e.g. 5994'),
@@ -602,7 +602,7 @@ export function registerCommands(
 				for (const azdoRepo of folderManager.azdoRepositories) {
 					const pullRequestModel = await azdoRepo.getPullRequest(id);
 					if (pullRequestModel) {
-						return vscode.commands.executeCommand('azdopr.pick', pullRequestModel);
+						return vscode.commands.executeCommand('adoWorkbench.pick', pullRequestModel);
 					}
 				}
 			}
@@ -613,7 +613,7 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.pick', async (pr: PullRequestArg) => {
+		vscode.commands.registerCommand('adoWorkbench.pick', async (pr: PullRequestArg) => {
 			let pullRequestModel: PullRequestModel;
 
 			pullRequestModel = pr instanceof PRNode || pr instanceof DescriptionNode ? pr.pullRequestModel : pr;
@@ -624,7 +624,7 @@ export function registerCommands(
 				"fromDescriptionPage" : { "classification": "SystemMetaData", "purpose": "FeatureInsight" }
 			}
 		*/
-			telemetry.sendTelemetryEvent('azdopr.checkout', { fromDescription: fromDescriptionPage.toString() });
+			telemetry.sendTelemetryEvent('adoWorkbench.checkout', { fromDescription: fromDescriptionPage.toString() });
 
 			return vscode.window.withProgress(
 				{
@@ -641,18 +641,18 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.exit', async (pr: PullRequestArg) => {
+		vscode.commands.registerCommand('adoWorkbench.exit', async (pr: PullRequestArg) => {
 			let pullRequestModel: PullRequestModel;
 
 			pullRequestModel = pr instanceof PRNode || pr instanceof DescriptionNode ? pr.pullRequestModel : pr;
 
 			const fromDescriptionPage = pr instanceof PullRequestModel;
 			/* __GDPR__
-			"azdopr.exit" : {
+			"adoWorkbench.exit" : {
 				"fromDescriptionPage" : { "classification": "SystemMetaData", "purpose": "FeatureInsight" }
 			}
 		*/
-			telemetry.sendTelemetryEvent('azdopr.exit', { fromDescription: fromDescriptionPage.toString() });
+			telemetry.sendTelemetryEvent('adoWorkbench.exit', { fromDescription: fromDescriptionPage.toString() });
 
 			return vscode.window.withProgress(
 				{
@@ -674,7 +674,7 @@ export function registerCommands(
 		// AC-03: FolderRepositoryManager.mergePullRequest is a commented-out stub. Complete the PR via
 		// the working PullRequestModel.completePullRequest path; the strategy quick-pick doubles as the
 		// confirmation step.
-		vscode.commands.registerCommand('azdopr.merge', async (pr?: PRNode | PullRequestModel) => {
+		vscode.commands.registerCommand('adoWorkbench.merge', async (pr?: PRNode | PullRequestModel) => {
 			const pullRequestModel = await resolveTargetPullRequest(reposManager, pr);
 			if (!pullRequestModel) {
 				return;
@@ -713,7 +713,7 @@ export function registerCommands(
 					vscode.window.showErrorMessage(`Completing pull request failed. ${result.mergeFailureMessage ?? ''}`);
 					return;
 				}
-				vscode.commands.executeCommand('azdopr.refreshList');
+				vscode.commands.executeCommand('adoWorkbench.refreshList');
 				PullRequestOverviewPanel.refresh();
 				_onDidUpdatePR.fire();
 			} catch (e) {
@@ -724,25 +724,25 @@ export function registerCommands(
 
 	// VOTE-01: vote on the checked-out PR or a selected PR tree node without opening the description webview.
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.approve', (pr?: PRNode | PullRequestModel) =>
+		vscode.commands.registerCommand('adoWorkbench.approve', (pr?: PRNode | PullRequestModel) =>
 			submitVoteToPullRequest(reposManager, pr, PullRequestVote.APPROVED),
 		),
-		vscode.commands.registerCommand('azdopr.approveWithSuggestions', (pr?: PRNode | PullRequestModel) =>
+		vscode.commands.registerCommand('adoWorkbench.approveWithSuggestions', (pr?: PRNode | PullRequestModel) =>
 			submitVoteToPullRequest(reposManager, pr, PullRequestVote.APPROVED_WITH_SUGGESTION),
 		),
-		vscode.commands.registerCommand('azdopr.waitForAuthor', (pr?: PRNode | PullRequestModel) =>
+		vscode.commands.registerCommand('adoWorkbench.waitForAuthor', (pr?: PRNode | PullRequestModel) =>
 			submitVoteToPullRequest(reposManager, pr, PullRequestVote.WAITING_FOR_AUTHOR),
 		),
-		vscode.commands.registerCommand('azdopr.reject', (pr?: PRNode | PullRequestModel) =>
+		vscode.commands.registerCommand('adoWorkbench.reject', (pr?: PRNode | PullRequestModel) =>
 			submitVoteToPullRequest(reposManager, pr, PullRequestVote.REJECTED),
 		),
-		vscode.commands.registerCommand('azdopr.resetVote', (pr?: PRNode | PullRequestModel) =>
+		vscode.commands.registerCommand('adoWorkbench.resetVote', (pr?: PRNode | PullRequestModel) =>
 			submitVoteToPullRequest(reposManager, pr, PullRequestVote.NO_VOTE),
 		),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.vote', async (pr?: PRNode | PullRequestModel) => {
+		vscode.commands.registerCommand('adoWorkbench.vote', async (pr?: PRNode | PullRequestModel) => {
 			const pullRequestModel = await resolveTargetPullRequest(reposManager, pr);
 			if (!pullRequestModel) {
 				return;
@@ -771,14 +771,14 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.readyForReview', async (pr?: PRNode | PullRequestModel) => {
+		vscode.commands.registerCommand('adoWorkbench.readyForReview', async (pr?: PRNode | PullRequestModel) => {
 			const pullRequestModel = await resolveTargetPullRequest(reposManager, pr);
 			if (!pullRequestModel) {
 				return;
 			}
 			try {
 				await pullRequestModel.setReadyForReview(false);
-				vscode.commands.executeCommand('azdopr.refreshList');
+				vscode.commands.executeCommand('adoWorkbench.refreshList');
 				PullRequestOverviewPanel.refresh();
 				_onDidUpdatePR.fire();
 			} catch (e) {
@@ -788,7 +788,7 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.convertToDraft', async (pr?: PRNode | PullRequestModel) => {
+		vscode.commands.registerCommand('adoWorkbench.convertToDraft', async (pr?: PRNode | PullRequestModel) => {
 			const pullRequestModel = await resolveTargetPullRequest(reposManager, pr);
 			if (!pullRequestModel) {
 				return;
@@ -803,7 +803,7 @@ export function registerCommands(
 			}
 			try {
 				await pullRequestModel.setReadyForReview(true);
-				vscode.commands.executeCommand('azdopr.refreshList');
+				vscode.commands.executeCommand('adoWorkbench.refreshList');
 				PullRequestOverviewPanel.refresh();
 				_onDidUpdatePR.fire();
 			} catch (e) {
@@ -813,7 +813,7 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.close', async (pr?: PRNode | PullRequestModel, message?: string) => {
+		vscode.commands.registerCommand('adoWorkbench.close', async (pr?: PRNode | PullRequestModel, message?: string) => {
 			let pullRequestModel: PullRequestModel | undefined;
 			if (pr) {
 				pullRequestModel = pr instanceof PullRequestModel ? pr : pr.pullRequestModel;
@@ -847,7 +847,7 @@ export function registerCommands(
 							}
 
 							const newPR = await pullRequest.abandon();
-							vscode.commands.executeCommand('azdopr.refreshList');
+							vscode.commands.executeCommand('adoWorkbench.refreshList');
 							_onDidUpdatePR.fire(newPR);
 							return newComment;
 						} catch (e) {
@@ -862,7 +862,7 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.openDescription', async (argument: DescriptionNode | PullRequestModel) => {
+		vscode.commands.registerCommand('adoWorkbench.openDescription', async (argument: DescriptionNode | PullRequestModel) => {
 			const pullRequestModel = argument instanceof DescriptionNode ? argument.pullRequestModel : argument;
 			const folderManager = reposManager.getManagerForPullRequestModel(pullRequestModel);
 			if (!folderManager) {
@@ -885,19 +885,19 @@ export function registerCommands(
 			const pullRequest = ensurePR(folderManager, pullRequestModel);
 			descriptionNode?.reveal(descriptionNode, { select: true, focus: true });
 			// Highlight the PR in the main PR list tree so the open tab and the tree agree.
-			vscode.commands.executeCommand('azdopr.revealPullRequestInTree', pullRequest);
+			vscode.commands.executeCommand('adoWorkbench.revealPullRequestInTree', pullRequest);
 			// Create and show a new webview
 			PullRequestOverviewPanel.createOrShow(context.extensionPath, folderManager, pullRequest, workItem, azdoUserManager);
 
 			/* __GDPR__
-			"azdopr.openDescription" : {}
+			"adoWorkbench.openDescription" : {}
 		*/
-			telemetry.sendTelemetryEvent('azdopr.openDescription');
+			telemetry.sendTelemetryEvent('adoWorkbench.openDescription');
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.refreshDescription', async () => {
+		vscode.commands.registerCommand('adoWorkbench.refreshDescription', async () => {
 			if (PullRequestOverviewPanel.panels.size > 0) {
 				PullRequestOverviewPanel.refresh();
 			}
@@ -905,7 +905,7 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.openDescriptionToTheSide', async (descriptionNode: DescriptionNode) => {
+		vscode.commands.registerCommand('adoWorkbench.openDescriptionToTheSide', async (descriptionNode: DescriptionNode) => {
 			const folderManager = reposManager.getManagerForPullRequestModel(descriptionNode.pullRequestModel);
 			if (!folderManager) {
 				return;
@@ -924,14 +924,14 @@ export function registerCommands(
 			);
 
 			/* __GDPR__
-			"azdopr.openDescriptionToTheSide" : {}
+			"adoWorkbench.openDescriptionToTheSide" : {}
 		*/
-			telemetry.sendTelemetryEvent('azdopr.openDescriptionToTheSide');
+			telemetry.sendTelemetryEvent('adoWorkbench.openDescriptionToTheSide');
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.viewChanges', async (fileChange: GitFileChangeNode) => {
+		vscode.commands.registerCommand('adoWorkbench.viewChanges', async (fileChange: GitFileChangeNode) => {
 			if (fileChange.status === GitChangeType.DELETE || fileChange.status === GitChangeType.ADD) {
 				// create an empty `review` uri without any path/commit info.
 				const emptyFileUri = fileChange.parentFilePath.with({
@@ -1010,13 +1010,13 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.signin', async () => {
+		vscode.commands.registerCommand('adoWorkbench.signin', async () => {
 			await reposManager.authenticate();
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.deleteLocalBranchesNRemotes', async () => {
+		vscode.commands.registerCommand('adoWorkbench.deleteLocalBranchesNRemotes', async () => {
 			for (const folderManager of reposManager.folderManagers) {
 				await folderManager.deleteLocalBranchesNRemotes();
 			}
@@ -1024,14 +1024,14 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.signinAndRefreshList', async () => {
-			await vscode.commands.executeCommand('azdopr.signin');
-			vscode.commands.executeCommand('azdopr.refreshList');
+		vscode.commands.registerCommand('adoWorkbench.signinAndRefreshList', async () => {
+			await vscode.commands.executeCommand('adoWorkbench.signin');
+			vscode.commands.executeCommand('adoWorkbench.refreshList');
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.configureRemotes', async () => {
+		vscode.commands.registerCommand('adoWorkbench.configureRemotes', async () => {
 			const { name, publisher } = require('../package.json') as { name: string; publisher: string };
 			const extensionId = `${publisher}.${name}`;
 
@@ -1040,11 +1040,11 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.createComment', async (reply: CommentReply) => {
+		vscode.commands.registerCommand('adoWorkbench.createComment', async (reply: CommentReply) => {
 			/* __GDPR__
-			"azdopr.createComment" : {}
+			"adoWorkbench.createComment" : {}
 		*/
-			telemetry.sendTelemetryEvent('azdopr.createComment');
+			telemetry.sendTelemetryEvent('adoWorkbench.createComment');
 			const handler = resolveCommentHandler(reply.thread);
 
 			if (handler) {
@@ -1054,11 +1054,11 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.changeThreadStatus', async (thread: GHPRCommentThread) => {
+		vscode.commands.registerCommand('adoWorkbench.changeThreadStatus', async (thread: GHPRCommentThread) => {
 			/* __GDPR__
-			"azdopr.createComment" : {}
+			"adoWorkbench.createComment" : {}
 		*/
-			telemetry.sendTelemetryEvent('azdopr.changeThreadStatus');
+			telemetry.sendTelemetryEvent('adoWorkbench.changeThreadStatus');
 			const handler = resolveCommentHandler(thread);
 
 			if (handler) {
@@ -1068,31 +1068,31 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.editComment', async (comment: GHPRComment | TemporaryComment) => {
+		vscode.commands.registerCommand('adoWorkbench.editComment', async (comment: GHPRComment | TemporaryComment) => {
 			/* __GDPR__
-			"azdopr.editComment" : {}
+			"adoWorkbench.editComment" : {}
 		*/
-			telemetry.sendTelemetryEvent('azdopr.editComment');
+			telemetry.sendTelemetryEvent('adoWorkbench.editComment');
 			comment.startEdit();
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.cancelEditComment', async (comment: GHPRComment | TemporaryComment) => {
+		vscode.commands.registerCommand('adoWorkbench.cancelEditComment', async (comment: GHPRComment | TemporaryComment) => {
 			/* __GDPR__
-			"azdopr.cancelEditComment" : {}
+			"adoWorkbench.cancelEditComment" : {}
 		*/
-			telemetry.sendTelemetryEvent('azdopr.cancelEditComment');
+			telemetry.sendTelemetryEvent('adoWorkbench.cancelEditComment');
 			comment.cancelEdit();
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.saveComment', async (comment: GHPRComment | TemporaryComment) => {
+		vscode.commands.registerCommand('adoWorkbench.saveComment', async (comment: GHPRComment | TemporaryComment) => {
 			/* __GDPR__
-			"azdopr.saveComment" : {}
+			"adoWorkbench.saveComment" : {}
 		*/
-			telemetry.sendTelemetryEvent('azdopr.saveComment');
+			telemetry.sendTelemetryEvent('adoWorkbench.saveComment');
 			const handler = resolveCommentHandler(comment.parent);
 
 			if (handler) {
@@ -1101,11 +1101,11 @@ export function registerCommands(
 		}),
 	);
 
-	// context.subscriptions.push(vscode.commands.registerCommand('azdopr.deleteComment', async (comment: GHPRComment | TemporaryComment) => {
+	// context.subscriptions.push(vscode.commands.registerCommand('adoWorkbench.deleteComment', async (comment: GHPRComment | TemporaryComment) => {
 	// 	/* __GDPR__
-	// 		"azdopr.deleteComment" : {}
+	// 		"adoWorkbench.deleteComment" : {}
 	// 	*/
-	// 	telemetry.sendTelemetryEvent('azdopr.deleteComment');
+	// 	telemetry.sendTelemetryEvent('adoWorkbench.deleteComment');
 
 	// 	const shouldDelete = await vscode.window.showWarningMessage('Delete comment?', { modal: true }, 'Delete');
 
@@ -1119,7 +1119,7 @@ export function registerCommands(
 	// }));
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdoreview.openFile', (value: GitFileChangeNode | vscode.Uri) => {
+		vscode.commands.registerCommand('adoWorkbench.openFile', (value: GitFileChangeNode | vscode.Uri) => {
 			const uri = value instanceof GitFileChangeNode ? value.filePath : value;
 
 			const activeTextEditor = vscode.window.activeTextEditor;
@@ -1138,16 +1138,16 @@ export function registerCommands(
 		}),
 	);
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.openChangedFile', (value: GitFileChangeNode) => {
+		vscode.commands.registerCommand('adoWorkbench.openChangedFile', (value: GitFileChangeNode) => {
 			const openDiff = vscode.workspace.getConfiguration().get('git.openDiffOnClick');
 			return openDiff
-				? vscode.commands.executeCommand('azdopr.openDiffView', value)
-				: vscode.commands.executeCommand('azdoreview.openFile', value);
+				? vscode.commands.executeCommand('adoWorkbench.openDiffView', value)
+				: vscode.commands.executeCommand('adoWorkbench.openFile', value);
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.refreshChanges', _ => {
+		vscode.commands.registerCommand('adoWorkbench.refreshChanges', _ => {
 			reviewManagers.forEach(reviewManager => {
 				reviewManager.updateComments();
 				PullRequestOverviewPanel.refresh();
@@ -1157,19 +1157,19 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.setFileListLayoutAsTree', _ => {
+		vscode.commands.registerCommand('adoWorkbench.setFileListLayoutAsTree', _ => {
 			vscode.workspace.getConfiguration(SETTINGS_NAMESPACE).update('fileListLayout', 'tree', true);
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.setFileListLayoutAsFlat', _ => {
+		vscode.commands.registerCommand('adoWorkbench.setFileListLayoutAsFlat', _ => {
 			vscode.workspace.getConfiguration(SETTINGS_NAMESPACE).update('fileListLayout', 'flat', true);
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.refreshPullRequest', (prNode: PRNode) => {
+		vscode.commands.registerCommand('adoWorkbench.refreshPullRequest', (prNode: PRNode) => {
 			const folderManager = reposManager.getManagerForPullRequestModel(prNode.pullRequestModel);
 			if (folderManager && prNode.pullRequestModel.equals(folderManager?.activePullRequest)) {
 				ReviewManager.getReviewManagerForFolderManager(reviewManagers, folderManager)?.updateComments();
@@ -1181,7 +1181,7 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.markFileAsViewed', async (treeNode: GitFileChangeNode) => {
+		vscode.commands.registerCommand('adoWorkbench.markFileAsViewed', async (treeNode: GitFileChangeNode) => {
 			try {
 				await treeNode.pullRequest.markFileAsViewed(treeNode.fileName);
 			} catch (e) {
@@ -1191,7 +1191,7 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.unmarkFileAsViewed', async (treeNode: GitFileChangeNode) => {
+		vscode.commands.registerCommand('adoWorkbench.unmarkFileAsViewed', async (treeNode: GitFileChangeNode) => {
 			try {
 				await treeNode.pullRequest.unmarkFileAsViewed(treeNode.fileName);
 			} catch (e) {
@@ -1201,11 +1201,11 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('azdopr.applySuggestionWithCopilot', async (commentThread: GHPRCommentThread) => {
+		vscode.commands.registerCommand('adoWorkbench.applySuggestionWithCopilot', async (commentThread: GHPRCommentThread) => {
 			/* __GDPR__
 				"pr.applySuggestionWithCopilot" : {}
 			*/
-			telemetry.sendTelemetryEvent('azdopr.applySuggestionWithCopilot');
+			telemetry.sendTelemetryEvent('adoWorkbench.applySuggestionWithCopilot');
 
 			commentThread.collapsibleState = vscode.CommentThreadCollapsibleState.Collapsed;
 			const messages = commentThread.comments

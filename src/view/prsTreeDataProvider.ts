@@ -46,20 +46,20 @@ export class PullRequestsTreeDataProvider implements vscode.TreeDataProvider<Tre
 		this._disposables.push(vscode.window.registerFileDecorationProvider(DecorationProvider));
 		this._disposables.push(vscode.window.registerFileDecorationProvider(FileViewedDecorationProvider));
 		this._disposables.push(
-			vscode.commands.registerCommand('azdopr.refreshList', _ => {
+			vscode.commands.registerCommand('adoWorkbench.refreshList', _ => {
 				this._onDidChangeTreeData.fire();
 			}),
 		);
 
 		this._disposables.push(
-			vscode.commands.registerCommand('azdopr.loadMore', (node: CategoryTreeNode) => {
+			vscode.commands.registerCommand('adoWorkbench.loadMore', (node: CategoryTreeNode) => {
 				node.fetchNextPage = true;
 				this._onDidChangeTreeData.fire(node);
 			}),
 		);
 
 		this._disposables.push(
-			vscode.commands.registerCommand('azdopr.revealPullRequestInTree', (pr: PullRequestModel) =>
+			vscode.commands.registerCommand('adoWorkbench.revealPullRequestInTree', (pr: PullRequestModel) =>
 				this.revealPullRequestInTree(pr),
 			),
 		);
@@ -73,7 +73,7 @@ export class PullRequestsTreeDataProvider implements vscode.TreeDataProvider<Tre
 		this._childrenDisposables = [];
 
 		this._disposables.push(
-			vscode.commands.registerCommand('azdopr.configurePRViewlet', async () => {
+			vscode.commands.registerCommand('adoWorkbench.configurePRViewlet', async () => {
 				const isLoggedIn = this._reposManager?.state === ReposManagerState.RepositoriesLoaded;
 				const configuration = await vscode.window.showQuickPick([
 					'Configure Project Name...',
@@ -93,7 +93,7 @@ export class PullRequestsTreeDataProvider implements vscode.TreeDataProvider<Tre
 					case 'Configure Organization URL...':
 						return vscode.commands.executeCommand('workbench.action.openSettings', `@ext:${extensionId} orgUrl`);
 					case 'Sign out of Azure Devops...':
-						return vscode.commands.executeCommand('azdopr.signout');
+						return vscode.commands.executeCommand('adoWorkbench.signout');
 					default:
 						return;
 				}

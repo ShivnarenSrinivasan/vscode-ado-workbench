@@ -22,7 +22,7 @@ export class DescriptionNode extends TreeNode implements vscode.TreeItem {
 
 		this.command = {
 			title: 'View Pull Request Description',
-			command: 'azdopr.openDescription',
+			command: 'adoWorkbench.openDescription',
 			arguments: [this],
 		};
 

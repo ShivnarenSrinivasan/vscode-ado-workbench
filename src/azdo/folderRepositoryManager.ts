@@ -1123,22 +1123,22 @@ export class FolderRepositoryManager implements vscode.Disposable {
 			}
 
 			/* __GDPR__
-				"azdopr.create.success" : {
+				"adoWorkbench.create.success" : {
 					"isDraft" : { "classification": "SystemMetaData", "purpose": "FeatureInsight" }
 				}
 			*/
-			this._telemetry.sendTelemetryEvent('azdopr.create.success', { isDraft: (params.isDraft ?? false).toString() });
+			this._telemetry.sendTelemetryEvent('adoWorkbench.create.success', { isDraft: (params.isDraft ?? false).toString() });
 			return pullRequestModel;
 		} catch (e) {
 			Logger.appendLine(`FolderRepositoryManager> Creating pull request failed: ${formatError(e)}`);
 
 			/* __GDPR__
-				"azdopr.create.failure" : {
+				"adoWorkbench.create.failure" : {
 					"isDraft" : { "classification": "SystemMetaData", "purpose": "FeatureInsight" },
 					"message" : { "classification": "CallstackOrException", "purpose": "PerformanceAndHealth" }
 				}
 			*/
-			this._telemetry.sendTelemetryErrorEvent('azdopr.create.failure', {
+			this._telemetry.sendTelemetryErrorEvent('adoWorkbench.create.failure', {
 				isDraft: (params.isDraft ?? false).toString(),
 				message: formatError(e),
 			});
@@ -1200,17 +1200,17 @@ export class FolderRepositoryManager implements vscode.Disposable {
 		// })
 		// 	.then(x => {
 		// 		/* __GDPR__
-		// 			"azdopr.merge.success" : {}
+		// 			"adoWorkbench.merge.success" : {}
 		// 		*/
-		// 		this._telemetry.sendTelemetryEvent('azdopr.merge.success');
+		// 		this._telemetry.sendTelemetryEvent('adoWorkbench.merge.success');
 		// 		return x.data;
 		// 	}).catch(e => {
 		// 		/* __GDPR__
-		// 			"azdopr.merge.failure" : {
+		// 			"adoWorkbench.merge.failure" : {
 		// 				"message" : { "classification": "CallstackOrException", "purpose": "PerformanceAndHealth" }
 		// 			}
 		// 		*/
-		// 		this._telemetry.sendTelemetryErrorEvent('azdopr.merge.failure', { message: formatError(e) });
+		// 		this._telemetry.sendTelemetryErrorEvent('adoWorkbench.merge.failure', { message: formatError(e) });
 		// 		throw e;
 		// 	});
 	}

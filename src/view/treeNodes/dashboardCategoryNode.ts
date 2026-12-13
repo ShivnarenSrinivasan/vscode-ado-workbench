@@ -121,7 +121,7 @@ export class DashboardCategoryTreeNode extends TreeNode implements vscode.TreeIt
 					new DashboardPRNode(this, folderManager, pr, path.basename(folderManager.repository.rootUri.fsPath)),
 			);
 			if (this._unsearchedFolderManagers.size > 0) {
-				nodes.push(new PRCategoryActionNode(this, PRCategoryActionType.TryOtherRemotes, this, 'azdopr.dashboardLoadMore'));
+				nodes.push(new PRCategoryActionNode(this, PRCategoryActionType.TryOtherRemotes, this, 'adoWorkbench.dashboardLoadMore'));
 			}
 			this.childrenDisposables = nodes;
 			return nodes;

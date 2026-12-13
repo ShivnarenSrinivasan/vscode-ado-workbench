@@ -258,7 +258,7 @@ export class PullRequestOverviewPanel extends WebviewBase {
 				// Keep the PR list tree in sync with the focused tab: selecting this PR mirrors the
 				// GitHub PR extension. Best-effort and low-frequency (only on tab focus).
 				if (this._panel.active && this._item) {
-					vscode.commands.executeCommand('azdopr.revealPullRequestInTree', this._item);
+					vscode.commands.executeCommand('adoWorkbench.revealPullRequestInTree', this._item);
 				}
 
 				if (!(this._panel.visible && this._refreshWhenVisible)) {
@@ -625,11 +625,11 @@ export class PullRequestOverviewPanel extends WebviewBase {
 		switch (message.command) {
 			case 'pr.checkout':
 				return this.checkoutPullRequest(message);
-			case 'azdopr.merge':
+			case 'adoWorkbench.merge':
 				return this.mergePullRequest(message);
-			case 'azdopr.readyForReview':
+			case 'adoWorkbench.readyForReview':
 				return this.setReadyForReview(message, false);
-			case 'azdopr.convertToDraft':
+			case 'adoWorkbench.convertToDraft':
 				return this.setReadyForReview(message, true);
 			case 'pr.deleteBranch':
 				return this.deleteBranch(message);
@@ -685,7 +685,7 @@ export class PullRequestOverviewPanel extends WebviewBase {
 				return this.addReviewerToPr(message);
 			case 'pr.remove-reviewer':
 				return this.removeReviewer(message);
-			case 'azdopr.close':
+			case 'adoWorkbench.close':
 				return this.close(message);
 			case 'scroll':
 				this._scrollPosition = message.args;
@@ -1196,7 +1196,7 @@ export class PullRequestOverviewPanel extends WebviewBase {
 			await Promise.all(promises);
 
 			this.refreshPanel();
-			vscode.commands.executeCommand('azdopr.refreshList');
+			vscode.commands.executeCommand('adoWorkbench.refreshList');
 
 			// The no-seq broadcast drives the client commandHandler (head -> 'UNKNOWN'); the seq reply
 			// resolves the awaited deleteBranch() promise so the Delete button's finally runs. Without it
@@ -1215,7 +1215,7 @@ export class PullRequestOverviewPanel extends WebviewBase {
 	}
 
 	private checkoutPullRequest(message: IRequestMessage<any>): void {
-		vscode.commands.executeCommand('azdopr.pick', this._item).then(
+		vscode.commands.executeCommand('adoWorkbench.pick', this._item).then(
 			() => {
 				const isCurrentlyCheckedOut = this._item.equals(this._folderRepositoryManager.activePullRequest);
 				this._replyMessage(message, { isCurrentlyCheckedOut: isCurrentlyCheckedOut });
@@ -1248,7 +1248,7 @@ export class PullRequestOverviewPanel extends WebviewBase {
 		this._item
 			.completePullRequest({ deleteSourceBranch: true, transitionWorkItems: true, mergeStrategy })
 			.then(result => {
-				vscode.commands.executeCommand('azdopr.refreshList');
+				vscode.commands.executeCommand('adoWorkbench.refreshList');
 
 				if (result.closedBy === undefined) {
 					vscode.window.showErrorMessage(`Completing PR failed: ${result.mergeFailureMessage}`);
@@ -1279,7 +1279,7 @@ export class PullRequestOverviewPanel extends WebviewBase {
 
 		try {
 			const result = await this._item.setReadyForReview(isDraft);
-			vscode.commands.executeCommand('azdopr.refreshList');
+			vscode.commands.executeCommand('adoWorkbench.refreshList');
 			this._replyMessage(message, { isDraft: result.isDraft });
 		} catch (e) {
 			vscode.window.showErrorMessage(
@@ -1330,7 +1330,7 @@ export class PullRequestOverviewPanel extends WebviewBase {
 			reviewers: this._existingReviewers,
 		});
 		//refresh the pr list as this one is approved
-		vscode.commands.executeCommand('azdopr.refreshList');
+		vscode.commands.executeCommand('adoWorkbench.refreshList');
 	}
 
 	private async createThread(message: IRequestMessage<string>): Promise<void> {
@@ -1409,7 +1409,7 @@ export class PullRequestOverviewPanel extends WebviewBase {
 	}
 
 	private close(message: IRequestMessage<string>): void {
-		vscode.commands.executeCommand('azdopr.close', this._item, message.args).then(comment => {
+		vscode.commands.executeCommand('adoWorkbench.close', this._item, message.args).then(comment => {
 			if (comment) {
 				this._replyMessage(message, {
 					value: comment,
@@ -1447,7 +1447,7 @@ export class PullRequestOverviewPanel extends WebviewBase {
 		this._item
 			.completePullRequest(message.args)
 			.then(result => {
-				vscode.commands.executeCommand('azdopr.refreshList');
+				vscode.commands.executeCommand('adoWorkbench.refreshList');
 
 				// POL-06: a failed completion previously still replied state: Completed, so the webview
 				// rendered "successfully merged" for a PR that did not merge. Reply the PR's real
@@ -1487,7 +1487,7 @@ export class PullRequestOverviewPanel extends WebviewBase {
 	): Promise<void> {
 		try {
 			const result = await this._item.setAutoComplete(message.args.enable ? message.args.options : undefined);
-			vscode.commands.executeCommand('azdopr.refreshList');
+			vscode.commands.executeCommand('adoWorkbench.refreshList');
 
 			// webview.postMessage() serializes through JSON.stringify, which drops keys whose value is
 			// `undefined` entirely - the webview's shallow-merge updatePR() then never overwrites the

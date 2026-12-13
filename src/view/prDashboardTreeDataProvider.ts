@@ -34,13 +34,13 @@ export class PullRequestDashboardTreeDataProvider
 	constructor(private _telemetry: ITelemetry) {
 		this._disposables = [];
 		this._disposables.push(
-			vscode.commands.registerCommand('azdopr.refreshDashboard', () => {
+			vscode.commands.registerCommand('adoWorkbench.refreshDashboard', () => {
 				this._onDidChangeTreeData.fire();
 			}),
 		);
 
 		this._disposables.push(
-			vscode.commands.registerCommand('azdopr.dashboardLoadMore', (node: DashboardCategoryTreeNode) => {
+			vscode.commands.registerCommand('adoWorkbench.dashboardLoadMore', (node: DashboardCategoryTreeNode) => {
 				node.fetchNextPage = true;
 				this._onDidChangeTreeData.fire(node);
 			}),

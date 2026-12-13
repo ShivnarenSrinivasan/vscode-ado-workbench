@@ -297,7 +297,7 @@ export class ReviewManager {
 
 			const hasPushedChanges = branch.commit !== this._lastCommitSha && branch.ahead === 0 && branch.behind === 0;
 			if (!hasPushedChanges && this._prNumber === matchingPullRequestMetadata.prNumber) {
-				vscode.commands.executeCommand('azdopr.refreshList');
+				vscode.commands.executeCommand('adoWorkbench.refreshList');
 				return;
 			}
 
@@ -348,13 +348,13 @@ export class ReviewManager {
 
 			this.statusBarItem.text = `$(git-branch) Pull Request #${this._prNumber}`;
 			this.statusBarItem.command = {
-				command: 'azdopr.openDescription',
+				command: 'adoWorkbench.openDescription',
 				title: 'View Pull Request Description',
 				arguments: [pr],
 			};
 			Logger.appendLine(`Review> display pull request status bar indicator and refresh pull request tree view.`);
 			this.statusBarItem.show();
-			vscode.commands.executeCommand('azdopr.refreshList');
+			vscode.commands.executeCommand('adoWorkbench.refreshList');
 			if (!silent && this._context.workspaceState.get(FOCUS_REVIEW_MODE) && this.localFileChanges.length > 0) {
 				await this.openFirstModifiedFileDiff();
 			}
@@ -1093,8 +1093,8 @@ export class ReviewManager {
 		if (pullRequestModel) {
 			progress.report({ increment: 30, message: `Pull Request #${pullRequestModel.getPullRequestId()} Created` });
 			await this.updateState();
-			await vscode.commands.executeCommand('azdopr.refreshList');
-			await vscode.commands.executeCommand('azdopr.openDescription', pullRequestModel);
+			await vscode.commands.executeCommand('adoWorkbench.refreshList');
+			await vscode.commands.executeCommand('adoWorkbench.openDescription', pullRequestModel);
 			progress.report({ increment: 30 });
 		} else {
 			// folderRepoManager.createPullRequest already surfaced the error to the user.
@@ -1136,7 +1136,7 @@ export class ReviewManager {
 			// so comments only needs to be emptied in this case.
 			this._comments = [];
 
-			vscode.commands.executeCommand('azdopr.refreshList');
+			vscode.commands.executeCommand('adoWorkbench.refreshList');
 		}
 	}
 

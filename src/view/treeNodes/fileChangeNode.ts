@@ -79,7 +79,7 @@ export class RemoteFileChangeNode extends ViewedStateFileNode implements vscode.
 
 		this.command = {
 			title: 'show remote file',
-			command: 'azdopr.openDiffView',
+			command: 'adoWorkbench.openDiffView',
 			arguments: [this],
 		};
 
@@ -246,7 +246,7 @@ export class InMemFileChangeNode extends FileChangeNode implements vscode.TreeIt
 		);
 		this.command = {
 			title: 'show diff',
-			command: 'azdopr.openDiffView',
+			command: 'adoWorkbench.openDiffView',
 			arguments: [this],
 		};
 	}
@@ -286,7 +286,7 @@ export class GitFileChangeNode extends FileChangeNode implements vscode.TreeItem
 		);
 		this.command = {
 			title: 'open changed file',
-			command: 'azdopr.openChangedFile',
+			command: 'adoWorkbench.openChangedFile',
 			arguments: [this],
 		};
 	}

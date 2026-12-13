@@ -92,7 +92,7 @@ export class CommitNode extends TreeNode implements vscode.TreeItem {
 
 			fileChangeNode.command = {
 				title: 'View Changes',
-				command: 'azdopr.viewChanges',
+				command: 'adoWorkbench.viewChanges',
 				arguments: [fileChangeNode],
 			};
 

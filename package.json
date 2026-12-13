@@ -269,305 +269,305 @@
 		},
 		"commands": [
 			{
-				"command": "azdopr.signout",
+				"command": "adoWorkbench.signout",
 				"title": "Sign out of AzDO",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.pick",
+				"command": "adoWorkbench.pick",
 				"title": "Checkout Pull Request",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"icon": "$(arrow-right)"
 			},
 			{
-				"command": "azdopr.checkoutById",
+				"command": "adoWorkbench.checkoutById",
 				"title": "Checkout Pull Request by ID...",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.exit",
+				"command": "adoWorkbench.exit",
 				"title": "Exit Review Mode",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.merge",
+				"command": "adoWorkbench.merge",
 				"title": "Merge Pull Request",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.readyForReview",
+				"command": "adoWorkbench.readyForReview",
 				"title": "Mark Pull Request Ready For Review",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.convertToDraft",
+				"command": "adoWorkbench.convertToDraft",
 				"title": "Convert Pull Request To Draft",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.vote",
+				"command": "adoWorkbench.vote",
 				"title": "Vote...",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.approve",
+				"command": "adoWorkbench.approve",
 				"title": "Approve",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.approveWithSuggestions",
+				"command": "adoWorkbench.approveWithSuggestions",
 				"title": "Approve with Suggestions",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.waitForAuthor",
+				"command": "adoWorkbench.waitForAuthor",
 				"title": "Wait for Author",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.reject",
+				"command": "adoWorkbench.reject",
 				"title": "Reject",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.resetVote",
+				"command": "adoWorkbench.resetVote",
 				"title": "Reset Vote",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.close",
+				"command": "adoWorkbench.close",
 				"title": "Close Pull Request",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.openPullRequestInAzdo",
+				"command": "adoWorkbench.openPullRequestInAzdo",
 				"title": "Open Pull Request in AzDO",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"icon": "$(globe)"
 			},
 			{
-				"command": "azdopr.createPullRequest",
+				"command": "adoWorkbench.createPullRequest",
 				"title": "Create Pull Request",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"icon": "$(plus)"
 			},
 			{
-				"command": "azdopr.openDashboardPage",
+				"command": "adoWorkbench.openDashboardPage",
 				"title": "Open Pull Request Dashboard",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"icon": "$(preview)"
 			},
 			{
-				"command": "azdopr.createDraftPullRequest",
+				"command": "adoWorkbench.createDraftPullRequest",
 				"title": "Create Draft Pull Request",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.copyPullRequestUrl",
+				"command": "adoWorkbench.copyPullRequestUrl",
 				"title": "Copy Pull Request URL",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"icon": "$(copy)"
 			},
 			{
-				"command": "azdopr.copyFileLinkInPullRequest",
+				"command": "adoWorkbench.copyFileLinkInPullRequest",
 				"title": "Copy Link to File in Pull Request",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"icon": "$(copy)"
 			},
 			{
-				"command": "azdopr.copyVscodeDeepLink",
+				"command": "adoWorkbench.copyVscodeDeepLink",
 				"title": "Copy VS Code Deep Link to Pull Request",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"icon": "$(link)"
 			},
 			{
-				"command": "azdopr.copyShareableLink",
+				"command": "adoWorkbench.copyShareableLink",
 				"title": "Copy Shareable Link to Pull Request",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"icon": "$(link-external)"
 			},
 			{
-				"command": "azdopr.refreshPullRequest",
+				"command": "adoWorkbench.refreshPullRequest",
 				"title": "Refresh Pull Request",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.openFileInAzdo",
+				"command": "adoWorkbench.openFileInAzdo",
 				"title": "Open File in AzDO",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.copyCommitHash",
+				"command": "adoWorkbench.copyCommitHash",
 				"title": "Copy Commit Hash",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.openOriginalFile",
+				"command": "adoWorkbench.openOriginalFile",
 				"title": "Open Original File",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.openModifiedFile",
+				"command": "adoWorkbench.openModifiedFile",
 				"title": "Open Modified File",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.openDiffView",
+				"command": "adoWorkbench.openDiffView",
 				"title": "Open Diff View",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"icon": "$(compare-changes)"
 			},
 			{
-				"command": "azdopr.openChangedFile",
+				"command": "adoWorkbench.openChangedFile",
 				"title": "Open Changed File in PR",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.openDescription",
+				"command": "adoWorkbench.openDescription",
 				"title": "View Pull Request Description",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"when": "azdo:inReviewMode"
 			},
 			{
-				"command": "azdopr.openDescriptionToTheSide",
+				"command": "adoWorkbench.openDescriptionToTheSide",
 				"title": "Open Pull Request Description to the Side",
 				"icon": "$(split-horizontal)"
 			},
 			{
-				"command": "azdopr.openAllDiffs",
+				"command": "adoWorkbench.openAllDiffs",
 				"title": "Open All Changes",
 				"icon": "$(diff-multiple)",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.refreshDescription",
+				"command": "adoWorkbench.refreshDescription",
 				"title": "Refresh Pull Request Description",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdoreview.openFile",
+				"command": "adoWorkbench.openFile",
 				"title": "Open File",
 				"icon": "$(go-to-file)"
 			},
 			{
-				"command": "azdoreview.suggestDiff",
+				"command": "adoWorkbench.suggestDiff",
 				"title": "Suggest Edit",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.refreshList",
+				"command": "adoWorkbench.refreshList",
 				"title": "Refresh Pull Requests List",
 				"icon": "$(refresh)",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.refreshDashboard",
+				"command": "adoWorkbench.refreshDashboard",
 				"title": "Refresh Dashboard",
 				"icon": "$(refresh)",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.setFileListLayoutAsTree",
+				"command": "adoWorkbench.setFileListLayoutAsTree",
 				"title": "Toggle View Mode",
 				"icon": "$(list-tree)",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.setFileListLayoutAsFlat",
+				"command": "adoWorkbench.setFileListLayoutAsFlat",
 				"title": "Toggle View Mode",
 				"icon": "$(list-flat)",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.refreshChanges",
+				"command": "adoWorkbench.refreshChanges",
 				"title": "Refresh",
 				"icon": "$(refresh)",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.configurePRViewlet",
+				"command": "adoWorkbench.configurePRViewlet",
 				"title": "Configure...",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"icon": "$(gear)"
 			},
 			{
-				"command": "azdopr.deleteLocalBranch",
+				"command": "adoWorkbench.deleteLocalBranch",
 				"title": "Delete Local Branch",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.signin",
+				"command": "adoWorkbench.signin",
 				"title": "Sign in to AzDO",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.deleteLocalBranchesNRemotes",
+				"command": "adoWorkbench.deleteLocalBranchesNRemotes",
 				"title": "Delete local branches and remotes",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.createComment",
+				"command": "adoWorkbench.createComment",
 				"title": "Add Comment",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"enablement": "!commentIsEmpty"
 			},
 			{
-				"command": "azdopr.changeThreadStatus",
+				"command": "adoWorkbench.changeThreadStatus",
 				"title": "Change status",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"enablement": "!commentThreadIsEmpty",
 				"icon": "$(settings)"
 			},
 			{
-				"command": "azdopr.applySuggestionWithCopilot",
+				"command": "adoWorkbench.applySuggestionWithCopilot",
 				"title": "Apply Suggestion with Copilot",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"enablement": "!commentThreadIsEmpty",
 				"icon": "$(lightbulb)"
 			},
 			{
-				"command": "azdopr.editComment",
+				"command": "adoWorkbench.editComment",
 				"title": "Edit Comment",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"icon": "$(edit)"
 			},
 			{
-				"command": "azdopr.cancelEditComment",
+				"command": "adoWorkbench.cancelEditComment",
 				"title": "Cancel",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.saveComment",
+				"command": "adoWorkbench.saveComment",
 				"title": "Save",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"enablement": "!commentIsEmpty"
 			},
 			{
-				"command": "azdopr.deleteComment",
+				"command": "adoWorkbench.deleteComment",
 				"title": "Delete Comment",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"icon": "$(close)"
 			},
 			{
-				"command": "azdopr.signinAndRefreshList",
+				"command": "adoWorkbench.signinAndRefreshList",
 				"title": "Sign in and Refresh",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.configureRemotes",
+				"command": "adoWorkbench.configureRemotes",
 				"title": "Configure Remotes...",
-				"category": "AzDO Pull Requests"
+				"category": "Azure DevOps Workbench"
 			},
 			{
-				"command": "azdopr.markFileAsViewed",
+				"command": "adoWorkbench.markFileAsViewed",
 				"title": "Mark File As Viewed",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"icon": "$(check)"
 			},
 			{
-				"command": "azdopr.unmarkFileAsViewed",
+				"command": "adoWorkbench.unmarkFileAsViewed",
 				"title": "Mark File As Not Viewed",
-				"category": "AzDO Pull Requests",
+				"category": "Azure DevOps Workbench",
 				"icon": "$(eye-closed)"
 			}
 		],
@@ -575,440 +575,440 @@
 			{
 				"view": "azdo:login",
 				"when": "ReposManagerStateContext == NeedsAuthentication",
-				"contents": "You have not yet signed in with Azure Devops\n[Sign in](command:azdopr.signin)"
+				"contents": "You have not yet signed in with Azure Devops\n[Sign in](command:adoWorkbench.signin)"
 			}
 		],
 		"menus": {
 			"commandPalette": [
 				{
-					"command": "azdopr.signout",
+					"command": "adoWorkbench.signout",
 					"when": "gitOpenRepositoryCount != 0 && azdo:authenticated"
 				},
 				{
-					"command": "azdopr.configureRemotes",
+					"command": "adoWorkbench.configureRemotes",
 					"when": "gitOpenRepositoryCount != 0"
 				},
 				{
-					"command": "azdopr.configurePRViewlet",
+					"command": "adoWorkbench.configurePRViewlet",
 					"when": "gitOpenRepositoryCount != 0"
 				},
 				{
-					"command": "azdopr.signout",
+					"command": "adoWorkbench.signout",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.exit",
+					"command": "adoWorkbench.exit",
 					"when": "false"
 				},
 				{
-					"command": "azdoreview.openFile",
+					"command": "adoWorkbench.openFile",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.openChangedFile",
+					"command": "adoWorkbench.openChangedFile",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.close",
+					"command": "adoWorkbench.close",
 					"when": "gitOpenRepositoryCount != 0 && azdo:inReviewMode"
 				},
 				{
-					"command": "azdopr.merge",
+					"command": "adoWorkbench.merge",
 					"when": "gitOpenRepositoryCount != 0 && azdo:inReviewMode"
 				},
 				{
-					"command": "azdopr.readyForReview",
+					"command": "adoWorkbench.readyForReview",
 					"when": "gitOpenRepositoryCount != 0 && azdo:inReviewMode"
 				},
 				{
-					"command": "azdopr.convertToDraft",
+					"command": "adoWorkbench.convertToDraft",
 					"when": "gitOpenRepositoryCount != 0 && azdo:inReviewMode"
 				},
 				{
-					"command": "azdopr.vote",
+					"command": "adoWorkbench.vote",
 					"when": "gitOpenRepositoryCount != 0 && azdo:inReviewMode"
 				},
 				{
-					"command": "azdopr.approve",
+					"command": "adoWorkbench.approve",
 					"when": "gitOpenRepositoryCount != 0 && azdo:inReviewMode"
 				},
 				{
-					"command": "azdopr.approveWithSuggestions",
+					"command": "adoWorkbench.approveWithSuggestions",
 					"when": "gitOpenRepositoryCount != 0 && azdo:inReviewMode"
 				},
 				{
-					"command": "azdopr.waitForAuthor",
+					"command": "adoWorkbench.waitForAuthor",
 					"when": "gitOpenRepositoryCount != 0 && azdo:inReviewMode"
 				},
 				{
-					"command": "azdopr.reject",
+					"command": "adoWorkbench.reject",
 					"when": "gitOpenRepositoryCount != 0 && azdo:inReviewMode"
 				},
 				{
-					"command": "azdopr.resetVote",
+					"command": "adoWorkbench.resetVote",
 					"when": "gitOpenRepositoryCount != 0 && azdo:inReviewMode"
 				},
 				{
-					"command": "azdopr.openPullRequestInAzdo",
+					"command": "adoWorkbench.openPullRequestInAzdo",
 					"when": "gitOpenRepositoryCount != 0 && azdo:inReviewMode"
 				},
 				{
-					"command": "azdopr.createPullRequest",
+					"command": "adoWorkbench.createPullRequest",
 					"when": "gitOpenRepositoryCount != 0 && azdo:authenticated && azdo:hasAzdoRemotes"
 				},
 				{
-					"command": "azdopr.createDraftPullRequest",
+					"command": "adoWorkbench.createDraftPullRequest",
 					"when": "gitOpenRepositoryCount != 0 && azdo:authenticated && azdo:hasAzdoRemotes"
 				},
 				{
-					"command": "azdopr.copyPullRequestUrl",
+					"command": "adoWorkbench.copyPullRequestUrl",
 					"when": "gitOpenRepositoryCount != 0 && azdo:inReviewMode"
 				},
 				{
-					"command": "azdopr.copyVscodeDeepLink",
+					"command": "adoWorkbench.copyVscodeDeepLink",
 					"when": "gitOpenRepositoryCount != 0 && azdo:initialized"
 				},
 				{
-					"command": "azdopr.copyShareableLink",
+					"command": "adoWorkbench.copyShareableLink",
 					"when": "gitOpenRepositoryCount != 0 && azdo:initialized"
 				},
 				{
-					"command": "azdopr.copyFileLinkInPullRequest",
+					"command": "adoWorkbench.copyFileLinkInPullRequest",
 					"when": "gitOpenRepositoryCount != 0 && (azdo:inReviewMode || resourceScheme == pr_azdo)"
 				},
 				{
-					"command": "azdopr.refreshDescription",
+					"command": "adoWorkbench.refreshDescription",
 					"when": "gitOpenRepositoryCount != 0 && azdo:inReviewMode"
 				},
 				{
-					"command": "azdopr.openFileInAzdo",
+					"command": "adoWorkbench.openFileInAzdo",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.openOriginalFile",
+					"command": "adoWorkbench.openOriginalFile",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.openModifiedFile",
+					"command": "adoWorkbench.openModifiedFile",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.refreshPullRequest",
+					"command": "adoWorkbench.refreshPullRequest",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.deleteLocalBranch",
+					"command": "adoWorkbench.deleteLocalBranch",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.openDiffView",
+					"command": "adoWorkbench.openDiffView",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.openDescriptionToTheSide",
+					"command": "adoWorkbench.openDescriptionToTheSide",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.openAllDiffs",
+					"command": "adoWorkbench.openAllDiffs",
 					"when": "gitOpenRepositoryCount != 0 && azdo:inReviewMode"
 				},
 				{
-					"command": "azdopr.openDescription",
+					"command": "adoWorkbench.openDescription",
 					"when": "gitOpenRepositoryCount != 0 && azdo:inReviewMode"
 				},
 				{
-					"command": "azdopr.refreshList",
+					"command": "adoWorkbench.refreshList",
 					"when": "gitOpenRepositoryCount != 0 && azdo:authenticated && azdo:hasAzdoRemotes"
 				},
 				{
-					"command": "azdopr.refreshDashboard",
+					"command": "adoWorkbench.refreshDashboard",
 					"when": "gitOpenRepositoryCount != 0 && azdo:authenticated && azdo:hasAzdoRemotes"
 				},
 				{
-					"command": "azdopr.openDashboardPage",
+					"command": "adoWorkbench.openDashboardPage",
 					"when": "gitOpenRepositoryCount != 0 && azdo:authenticated && azdo:hasAzdoRemotes"
 				},
 				{
-					"command": "azdopr.setFileListLayoutAsTree",
+					"command": "adoWorkbench.setFileListLayoutAsTree",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.setFileListLayoutAsFlat",
+					"command": "adoWorkbench.setFileListLayoutAsFlat",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.refreshChanges",
+					"command": "adoWorkbench.refreshChanges",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.signin",
+					"command": "adoWorkbench.signin",
 					"when": "gitOpenRepositoryCount != 0 && azdo:hasAzdoRemotes"
 				},
 				{
-					"command": "azdopr.signinAndRefreshList",
+					"command": "adoWorkbench.signinAndRefreshList",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.copyCommitHash",
+					"command": "adoWorkbench.copyCommitHash",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.createComment",
+					"command": "adoWorkbench.createComment",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.changeThreadStatus",
+					"command": "adoWorkbench.changeThreadStatus",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.editComment",
+					"command": "adoWorkbench.editComment",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.cancelEditComment",
+					"command": "adoWorkbench.cancelEditComment",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.saveComment",
+					"command": "adoWorkbench.saveComment",
 					"when": "false"
 				},
 				{
-					"command": "azdopr.deleteComment",
+					"command": "adoWorkbench.deleteComment",
 					"when": "false"
 				}
 			],
 			"view/title": [
 				{
-					"command": "azdopr.configurePRViewlet",
+					"command": "adoWorkbench.configurePRViewlet",
 					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view =~ /(azdopr|issues):azdo/",
 					"group": "navigation@3"
 				},
 				{
-					"command": "azdopr.createPullRequest",
+					"command": "adoWorkbench.createPullRequest",
 					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view == azdopr:azdo",
 					"group": "navigation@1"
 				},
 				{
-					"command": "azdopr.refreshList",
+					"command": "adoWorkbench.refreshList",
 					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view == azdopr:azdo",
 					"group": "navigation@2"
 				},
 				{
-					"command": "azdopr.refreshChanges",
+					"command": "adoWorkbench.refreshChanges",
 					"when": "view == azdoprStatus:azdo",
 					"group": "navigation@2"
 				},
 				{
-					"command": "azdopr.openAllDiffs",
+					"command": "adoWorkbench.openAllDiffs",
 					"when": "view == azdoprStatus:azdo",
 					"group": "navigation@1"
 				},
 				{
-					"command": "azdopr.openDashboardPage",
+					"command": "adoWorkbench.openDashboardPage",
 					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view == azdopr:azdo",
 					"group": "navigation@1"
 				},
 				{
-					"command": "azdopr.refreshDashboard",
+					"command": "adoWorkbench.refreshDashboard",
 					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view == azdoprDashboard:azdo",
 					"group": "navigation@2"
 				},
 				{
-					"command": "azdopr.openDashboardPage",
+					"command": "adoWorkbench.openDashboardPage",
 					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view == azdoprDashboard:azdo",
 					"group": "navigation@1"
 				},
 				{
-					"command": "azdopr.setFileListLayoutAsTree",
+					"command": "adoWorkbench.setFileListLayoutAsTree",
 					"when": "view == azdoprStatus:azdo && fileListLayout:flat",
 					"group": "navigation"
 				},
 				{
-					"command": "azdopr.setFileListLayoutAsFlat",
+					"command": "adoWorkbench.setFileListLayoutAsFlat",
 					"when": "view == azdoprStatus:azdo && !fileListLayout:flat",
 					"group": "navigation"
 				},
 				{
-					"command": "azdopr.openPullRequestInAzdo",
+					"command": "adoWorkbench.openPullRequestInAzdo",
 					"when": "view == azdo:activePullRequest && azdo:hasAzdoRemotes",
 					"group": "navigation"
 				}
 			],
 			"view/item/context": [
 				{
-					"command": "azdopr.pick",
+					"command": "adoWorkbench.pick",
 					"when": "view == azdopr:azdo && viewItem =~ /pullrequest(:local)?:nonactive|description/",
 					"group": "pullrequest@1"
 				},
 				{
-					"command": "azdopr.pick",
+					"command": "adoWorkbench.pick",
 					"when": "view == azdopr:azdo && viewItem =~ /description/",
 					"group": "inline"
 				},
 				{
-					"command": "azdopr.exit",
+					"command": "adoWorkbench.exit",
 					"when": "view == azdopr:azdo && viewItem =~ /pullrequest(:local)?:active|description/",
 					"group": "pullrequest@1"
 				},
 				{
-					"command": "azdopr.refreshPullRequest",
+					"command": "adoWorkbench.refreshPullRequest",
 					"when": "view == azdopr:azdo && viewItem =~ /pullrequest|description/",
 					"group": "pullrequest@2"
 				},
 				{
-					"command": "azdopr.readyForReview",
+					"command": "adoWorkbench.readyForReview",
 					"when": "view == azdopr:azdo && viewItem =~ /pullrequest(:local)?:(non)?active:draft/",
 					"group": "pullrequest@2"
 				},
 				{
-					"command": "azdopr.convertToDraft",
+					"command": "adoWorkbench.convertToDraft",
 					"when": "view == azdopr:azdo && viewItem =~ /pullrequest(:local)?:(non)?active:ready/",
 					"group": "pullrequest@2"
 				},
 				{
-					"command": "azdopr.vote",
+					"command": "adoWorkbench.vote",
 					"when": "view == azdopr:azdo && viewItem =~ /pullrequest/",
 					"group": "pullrequest@1"
 				},
 				{
-					"command": "azdopr.openPullRequestInAzdo",
+					"command": "adoWorkbench.openPullRequestInAzdo",
 					"when": "view == azdopr:azdo && viewItem =~ /pullrequest|description/",
 					"group": "pullrequest@3"
 				},
 				{
-					"command": "azdopr.copyPullRequestUrl",
+					"command": "adoWorkbench.copyPullRequestUrl",
 					"when": "view == azdopr:azdo && viewItem =~ /pullrequest|description/",
 					"group": "pullrequest@4"
 				},
 				{
-					"command": "azdopr.copyVscodeDeepLink",
+					"command": "adoWorkbench.copyVscodeDeepLink",
 					"when": "view == azdopr:azdo && viewItem =~ /pullrequest|description/",
 					"group": "pullrequest@5"
 				},
 				{
-					"command": "azdopr.copyShareableLink",
+					"command": "adoWorkbench.copyShareableLink",
 					"when": "view == azdopr:azdo && viewItem =~ /pullrequest|description/",
 					"group": "pullrequest@6"
 				},
 				{
-					"command": "azdopr.copyVscodeDeepLink",
+					"command": "adoWorkbench.copyVscodeDeepLink",
 					"when": "view == azdopr:azdo && viewItem =~ /pullrequest/",
 					"group": "inline"
 				},
 				{
-					"command": "azdopr.openAllDiffs",
+					"command": "adoWorkbench.openAllDiffs",
 					"when": "view == azdopr:azdo && viewItem =~ /pullrequest/",
 					"group": "inline"
 				},
 				{
-					"command": "azdopr.openAllDiffs",
+					"command": "adoWorkbench.openAllDiffs",
 					"when": "view == azdopr:azdo && viewItem =~ /pullrequest|description/",
 					"group": "pullrequest@2"
 				},
 				{
-					"command": "azdopr.deleteLocalBranch",
+					"command": "adoWorkbench.deleteLocalBranch",
 					"when": "view == azdopr:azdo && viewItem =~ /pullrequest:local:nonactive/",
 					"group": "pullrequest@4"
 				},
 				{
-					"command": "azdopr.openFileInAzdo",
+					"command": "adoWorkbench.openFileInAzdo",
 					"when": "view =~ /(azdopr|azdoprStatus):azdo/ && viewItem =~ /filechange/"
 				},
 				{
-					"command": "azdopr.copyFileLinkInPullRequest",
+					"command": "adoWorkbench.copyFileLinkInPullRequest",
 					"when": "view =~ /(azdopr|azdoprStatus):azdo/ && viewItem =~ /filechange/"
 				},
 				{
-					"command": "azdopr.copyCommitHash",
+					"command": "adoWorkbench.copyCommitHash",
 					"when": "view == azdoprStatus:azdo && viewItem =~ /commit/"
 				},
 				{
-					"command": "azdopr.openDescriptionToTheSide",
+					"command": "adoWorkbench.openDescriptionToTheSide",
 					"group": "inline",
 					"when": "view =~ /(azdopr|azdoprStatus):azdo/ && viewItem =~ /description/"
 				},
 				{
-					"command": "azdoreview.openFile",
+					"command": "adoWorkbench.openFile",
 					"group": "inline",
 					"when": "config.git.openDiffOnClick && view == azdoprStatus:azdo && viewItem =~ /filechange(?!:DELETE)/"
 				},
 				{
-					"command": "azdopr.openDiffView",
+					"command": "adoWorkbench.openDiffView",
 					"group": "inline",
 					"when": "!config.git.openDiffOnClick && view == azdoprStatus:azdo && viewItem =~ /filechange(?!:DELETE)/"
 				},
 				{
-					"command": "azdopr.openOriginalFile",
+					"command": "adoWorkbench.openOriginalFile",
 					"when": "view =~ /(azdopr|azdoprStatus):azdo/ && viewItem =~ /filechange:MODIFY/"
 				},
 				{
-					"command": "azdopr.openModifiedFile",
+					"command": "adoWorkbench.openModifiedFile",
 					"when": "view =~ /(azdopr|azdoprStatus):azdo/ && viewItem =~ /filechange:MODIFY/"
 				},
 				{
-					"command": "azdopr.markFileAsViewed",
+					"command": "adoWorkbench.markFileAsViewed",
 					"when": "view =~ /(azdopr|azdoprStatus):azdo/ && viewItem =~ /filechange(.*):unviewed/",
 					"group": "inline"
 				},
 				{
-					"command": "azdopr.unmarkFileAsViewed",
+					"command": "adoWorkbench.unmarkFileAsViewed",
 					"when": "view =~ /(azdopr|azdoprStatus):azdo/ && viewItem =~ /filechange(.*):viewed/",
 					"group": "inline"
 				}
 			],
 			"editor/title": [
 				{
-					"command": "azdoreview.openFile",
+					"command": "adoWorkbench.openFile",
 					"group": "navigation",
 					"when": "resourceScheme =~ /^review$/"
 				}
 			],
 			"scm/title": [
 				{
-					"command": "azdoreview.suggestDiff",
+					"command": "adoWorkbench.suggestDiff",
 					"when": "scmProvider == git && azdo:inReviewMode",
 					"group": "inline"
 				}
 			],
 			"comments/commentThread/context": [
 				{
-					"command": "azdopr.createComment",
+					"command": "adoWorkbench.createComment",
 					"group": "inline",
 					"when": "commentController =~ /^azdopr-(browse|review)/"
 				}
 			],
 			"comments/commentThread/title": [
 				{
-					"command": "azdopr.changeThreadStatus",
+					"command": "adoWorkbench.changeThreadStatus",
 					"group": "inline",
 					"when": "commentController =~ /^azdopr-(browse|review)/ && !commentThreadIsEmpty"
 				},
 				{
-					"command": "azdopr.applySuggestionWithCopilot",
+					"command": "adoWorkbench.applySuggestionWithCopilot",
 					"group": "inline@0",
 					"when": "commentController =~ /^azdopr-(review)/ && !(comment =~ /hasSuggestion/)"
 				}
 			],
 			"comments/comment/title": [
 				{
-					"command": "azdopr.editComment",
+					"command": "adoWorkbench.editComment",
 					"group": "inline@1",
 					"when": "commentController =~ /^azdopr-(browse|review)/ && comment =~ /canEdit/"
 				},
 				{
-					"command": "azdopr.deleteComment",
+					"command": "adoWorkbench.deleteComment",
 					"group": "inline@2",
 					"when": "commentController =~ /^azdopr-(browse|review)/ && comment =~ /canDelete/"
 				}
 			],
 			"comments/comment/context": [
 				{
-					"command": "azdopr.cancelEditComment",
+					"command": "adoWorkbench.cancelEditComment",
 					"group": "inline@1",
 					"when": "commentController =~ /^azdopr-(browse|review)/"
 				},
 				{
-					"command": "azdopr.saveComment",
+					"command": "adoWorkbench.saveComment",
 					"group": "inline@2",
 					"when": "commentController =~ /^azdopr-(browse|review)/"
 				}

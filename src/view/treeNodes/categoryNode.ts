@@ -35,12 +35,12 @@ export class PRCategoryActionNode extends TreeNode implements vscode.TreeItem {
 	// `node` just needs to be a fetchNextPage-able tree node (CategoryTreeNode or, for the
 	// dashboard, DashboardCategoryTreeNode) - kept structural so this file doesn't need to import
 	// the dashboard node type. `commandName` lets callers other than the main list (e.g. the
-	// dashboard) wire "load more" to their own command instead of 'azdopr.loadMore'.
+	// dashboard) wire "load more" to their own command instead of 'adoWorkbench.loadMore'.
 	constructor(
 		parent: TreeNodeParent,
 		type: PRCategoryActionType,
 		node?: TreeNode & { fetchNextPage: boolean },
-		commandName: string = 'azdopr.loadMore',
+		commandName: string = 'adoWorkbench.loadMore',
 	) {
 		super();
 		this.parent = parent;
@@ -70,7 +70,7 @@ export class PRCategoryActionNode extends TreeNode implements vscode.TreeItem {
 				this.label = 'Sign in';
 				this.command = {
 					title: 'Sign in',
-					command: 'azdopr.signinAndRefreshList',
+					command: 'adoWorkbench.signinAndRefreshList',
 					arguments: [],
 				};
 				break;
@@ -90,7 +90,7 @@ export class PRCategoryActionNode extends TreeNode implements vscode.TreeItem {
 				this.label = 'Configure remotes...';
 				this.command = {
 					title: 'Configure remotes',
-					command: 'azdopr.configureRemotes',
+					command: 'adoWorkbench.configureRemotes',
 					arguments: [],
 				};
 				break;

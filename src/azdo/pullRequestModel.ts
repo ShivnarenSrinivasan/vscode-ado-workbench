@@ -262,9 +262,9 @@ export class PullRequestModel implements IPullRequestModel {
 		}
 
 		/* __GDPR__
-			"azdopr.close" : {}
+			"adoWorkbench.close" : {}
 		*/
-		this.#telemetry.sendTelemetryEvent('azdopr.close');
+		this.#telemetry.sendTelemetryEvent('adoWorkbench.close');
 
 		return convertAzdoPullRequestToRawPullRequest(ret, this.azdoRepository);
 	}

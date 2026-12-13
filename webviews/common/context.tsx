@@ -68,13 +68,13 @@ export class PRContext {
 	public requeuePolicy = (evaluationId: string) => this.postMessage({ command: 'pr.requeue-policy', args: { evaluationId } });
 
 	public merge = (args: { title: string; description: string; method: MergeMethod }) =>
-		this.postMessage({ command: 'azdopr.merge', args });
+		this.postMessage({ command: 'adoWorkbench.merge', args });
 
 	public deleteBranch = () => this.postMessage({ command: 'pr.deleteBranch' });
 
-	public readyForReview = () => this.postMessage({ command: 'azdopr.readyForReview' });
+	public readyForReview = () => this.postMessage({ command: 'adoWorkbench.readyForReview' });
 
-	public convertToDraft = () => this.postMessage({ command: 'azdopr.convertToDraft' });
+	public convertToDraft = () => this.postMessage({ command: 'adoWorkbench.convertToDraft' });
 
 	public replyThread = async (body: string, thread: GitPullRequestCommentThread) => {
 		const result = await this.postMessage({
@@ -165,7 +165,7 @@ export class PRContext {
 
 	public close = async (body?: string) => {
 		try {
-			this.appendReview(await this.postMessage({ command: 'azdopr.close', args: body }));
+			this.appendReview(await this.postMessage({ command: 'adoWorkbench.close', args: body }));
 		} catch {
 			// Ignore
 		}
