@@ -185,7 +185,7 @@ async function init(
 	// identity under `restore`). Re-resolve the PR - reusing the deep-link resolver - and re-hydrate the
 	// panel it hands back.
 	context.subscriptions.push(
-		vscode.window.registerWebviewPanelSerializer('PullRequestOverview', {
+		vscode.window.registerWebviewPanelSerializer(PullRequestOverviewPanel.viewType, {
 			async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: { restore?: PullRequestDeepLinkParams }) {
 				const params = state?.restore;
 				if (!params) {

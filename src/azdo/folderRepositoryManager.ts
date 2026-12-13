@@ -117,6 +117,7 @@ export class FolderRepositoryManager implements vscode.Disposable {
 	private _activePullRequest?: PullRequestModel;
 	private _azdoRepositories: AzdoRepository[];
 	private _allGitHubRemotes: Remote[] = [];
+	private _activeRemotes: Remote[] = [];
 	private _mentionableUsers?: { [key: string]: IAccount[] };
 	private _fetchMentionableUsersPromise?: Promise<{ [key: string]: IAccount[] }>;
 	private _assignableUsers?: { [key: string]: IAccount[] };
@@ -465,18 +466,21 @@ export class FolderRepositoryManager implements vscode.Disposable {
 		return this._credentialStore;
 	}
 
+	get hasAzdoRemotes(): boolean {
+		return this._activeRemotes.length > 0;
+	}
+
 	private async getActiveRemotes(): Promise<Remote[]> {
 		this._allGitHubRemotes = await this.computeAllGitHubRemotes();
 		const activeRemotes = await this.getActiveGitHubRemotes(this._allGitHubRemotes);
+		this._activeRemotes = activeRemotes;
 
 		if (activeRemotes.length) {
-			await vscode.commands.executeCommand('setContext', 'azdo:hasAzdoRemotes', true);
 			Logger.appendLine(
 				`Found Azdo remotes ${activeRemotes.map(r => r.remoteName).join(',')}`,
 				FolderRepositoryManager.ID,
 			);
 		} else {
-			await vscode.commands.executeCommand('setContext', 'azdo:hasAzdoRemotes', false);
 			Logger.appendLine(
 				`No Azdo remotes found. All remotes: ${this._allGitHubRemotes.map(r => r.remoteName).join(',')}`,
 				FolderRepositoryManager.ID,

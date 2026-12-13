@@ -66,7 +66,8 @@ export const NO_MILESTONE: string = 'No Milestone';
 export class RepositoriesManager implements vscode.Disposable {
 	static readonly ID = 'RepositoriesManager';
 
-	private _subs: vscode.Disposable[];
+	private _folderSubs: Map<FolderRepositoryManager, vscode.Disposable>;
+	private _folderStates: Map<FolderRepositoryManager, ReposManagerState>;
 
 	private _onDidChangeState = new vscode.EventEmitter<void>();
 	readonly onDidChangeState: vscode.Event<void> = this._onDidChangeState.event;
@@ -78,15 +79,41 @@ export class RepositoriesManager implements vscode.Disposable {
 		private _credentialStore: CredentialStore,
 		private _telemetry: ITelemetry,
 	) {
-		this._subs = [];
+		this._folderSubs = new Map();
+		this._folderStates = new Map();
 		// eslint-disable-next-line sonarjs/no-async-constructor -- fire-and-forget context-key seed; restructuring construction is out of scope
 		vscode.commands.executeCommand('setContext', ReposManagerStateContext, this._state);
 
-		this._subs.push(
-			..._folderManagers.map(folderManager => {
-				return folderManager.onDidLoadRepositories(state => (this.state = state));
+		for (const folderManager of _folderManagers) {
+			this.subscribeToFolderManager(folderManager);
+		}
+	}
+
+	private subscribeToFolderManager(folderManager: FolderRepositoryManager): void {
+		if (this._folderSubs.has(folderManager)) {
+			return;
+		}
+		this._folderSubs.set(
+			folderManager,
+			folderManager.onDidLoadRepositories(folderState => {
+				this._folderStates.set(folderManager, folderState);
+				this.recomputeAggregateState();
 			}),
 		);
+	}
+
+	private recomputeAggregateState(): void {
+		const hasAzdoRemotes = this._folderManagers.some(fm => fm.hasAzdoRemotes);
+		void vscode.commands.executeCommand('setContext', 'azdo:hasAzdoRemotes', hasAzdoRemotes);
+
+		const states = [...this._folderStates.values()];
+		if (states.includes(ReposManagerState.NeedsAuthentication)) {
+			this.state = ReposManagerState.NeedsAuthentication;
+		} else if (states.length > 0 || this._folderManagers.length === 0) {
+			this.state = ReposManagerState.RepositoriesLoaded;
+		} else {
+			this.state = ReposManagerState.Initializing;
+		}
 	}
 
 	get folderManagers(): FolderRepositoryManager[] {
@@ -94,6 +121,7 @@ export class RepositoriesManager implements vscode.Disposable {
 	}
 
 	insertFolderManager(folderManager: FolderRepositoryManager) {
+		this.subscribeToFolderManager(folderManager);
 		// Try to insert the new repository in workspace folder order
 		const workspaceFolders = vscode.workspace.workspaceFolders;
 		if (workspaceFolders) {
@@ -117,8 +145,12 @@ export class RepositoriesManager implements vscode.Disposable {
 		);
 		if (existingFolderManagerIndex !== -1) {
 			const folderManager = this._folderManagers[existingFolderManagerIndex];
-			this._folderManagers.splice(existingFolderManagerIndex);
+			this._folderManagers.splice(existingFolderManagerIndex, 1);
+			this._folderSubs.get(folderManager)?.dispose();
+			this._folderSubs.delete(folderManager);
+			this._folderStates.delete(folderManager);
 			folderManager.dispose();
+			this.recomputeAggregateState();
 		}
 	}
 
@@ -173,6 +205,7 @@ export class RepositoriesManager implements vscode.Disposable {
 
 	async clearCredentialCache(): Promise<void> {
 		await this._credentialStore.reset();
+		this._folderStates.clear();
 		this.state = ReposManagerState.Initializing;
 	}
 
@@ -183,7 +216,9 @@ export class RepositoriesManager implements vscode.Disposable {
 	}
 
 	dispose() {
-		this._subs.forEach(sub => sub.dispose());
+		this._folderSubs.forEach(sub => sub.dispose());
+		this._folderSubs.clear();
+		this._folderStates.clear();
 	}
 }
 

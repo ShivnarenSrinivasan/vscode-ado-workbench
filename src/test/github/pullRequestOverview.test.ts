@@ -1,7 +1,7 @@
 import { strict as assert } from 'assert';
 import path from 'path';
 import { GitPullRequest, GitStatusState } from 'azure-devops-node-api/interfaces/GitInterfaces';
-import { createSandbox, match as sinonMatch, SinonSandbox, SinonStubbedInstance } from 'sinon';
+import { createSandbox, SinonSandbox, SinonStubbedInstance } from 'sinon';
 import { createMock } from 'ts-auto-mock';
 import * as vscode from 'vscode';
 
@@ -91,12 +91,13 @@ describe('PullRequestOverview', function () {
 
 			const distUri = vscode.Uri.file(path.resolve(EXTENSION_PATH, 'dist'));
 			assert.ok(
-				createWebviewPanel.calledWith(sinonMatch.string, 'Pull Request #1000', vscode.ViewColumn.One, {
+				createWebviewPanel.calledWith(PullRequestOverviewPanel.viewType, 'Pull Request #1000', vscode.ViewColumn.One, {
 					enableScripts: true,
 					retainContextWhenHidden: true,
 					localResourceRoots: [distUri],
 				}),
 			);
+			assert.strictEqual(PullRequestOverviewPanel.viewType, 'adoWorkbench.PullRequestOverview');
 			assert.strictEqual(PullRequestOverviewPanel.panels.size, 1);
 			assert.ok(PullRequestOverviewPanel.panels.has(1000));
 		});

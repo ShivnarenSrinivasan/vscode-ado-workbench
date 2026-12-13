@@ -2,13 +2,15 @@ import { strict as assert } from 'assert';
 import { GitPullRequest } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import { createSandbox, SinonSandbox, SinonStubbedInstance } from 'sinon';
 import { createMock } from 'ts-auto-mock';
+import * as vscode from 'vscode';
 
 import { GitApiImpl } from '../../api/api1';
 import { AzdoRepository } from '../../azdo/azdoRepository';
 import { CredentialStore } from '../../azdo/credentials';
 import { FileReviewedStatusService } from '../../azdo/fileReviewedStatusService';
-import { FolderRepositoryManager, titleAndBodyFrom } from '../../azdo/folderRepositoryManager';
+import { FolderRepositoryManager, ReposManagerState, titleAndBodyFrom } from '../../azdo/folderRepositoryManager';
 import { PullRequestModel } from '../../azdo/pullRequestModel';
+import { RepositoriesManager } from '../../azdo/repositoriesManager';
 import { convertAzdoPullRequestToRawPullRequest } from '../../azdo/utils';
 import { Protocol } from '../../common/protocol';
 import { Remote } from '../../common/remote';
@@ -95,5 +97,105 @@ describe('titleAndBodyFrom', function () {
 		const { title, body } = titleAndBodyFrom(message);
 		assert.strictEqual(title, 'title');
 		assert.strictEqual(body, '');
+	});
+});
+
+describe('RepositoriesManager multi-root aggregation', function () {
+	let sinon: SinonSandbox;
+
+	beforeEach(function () {
+		sinon = createSandbox();
+		MockCommandRegistry.install(sinon);
+	});
+
+	afterEach(function () {
+		sinon.restore();
+	});
+
+	function createMixedManagers(authenticated: boolean) {
+		const telemetry = new MockTelemetry();
+		const gitImpl = new GitApiImpl();
+		const adoRepo = new MockRepository();
+		sinon.stub(adoRepo, 'rootUri').get(() => vscode.Uri.file('/workspace/ado-repo'));
+		adoRepo.addRemote('origin', 'https://org@dev.azure.com/org/proj/_git/ado-repo');
+
+		const githubRepo = new MockRepository();
+		sinon.stub(githubRepo, 'rootUri').get(() => vscode.Uri.file('/workspace/github-repo'));
+		githubRepo.addRemote('origin', 'https://github.com/owner/github-repo.git');
+
+		const credentialStore = new CredentialStore(telemetry, createFakeSecretStorage(), gitImpl);
+		sinon.stub(credentialStore, 'isAuthenticated').returns(authenticated);
+		const fileReviewedStatusService = sinon.createStubInstance(FileReviewedStatusService);
+
+		const adoFolder = new FolderRepositoryManager(
+			adoRepo,
+			telemetry,
+			gitImpl,
+			credentialStore,
+			asReal(fileReviewedStatusService),
+		);
+		const githubFolder = new FolderRepositoryManager(
+			githubRepo,
+			telemetry,
+			gitImpl,
+			credentialStore,
+			asReal(fileReviewedStatusService),
+		);
+		const reposManager = new RepositoriesManager([adoFolder, githubFolder], credentialStore, telemetry);
+		return { adoRepo, githubRepo, adoFolder, githubFolder, reposManager };
+	}
+
+	it('keeps azdo:hasAzdoRemotes true when a non-ADO folder finishes after an ADO folder', async function () {
+		const executeCommand = sinon.spy(vscode.commands, 'executeCommand');
+		const { adoFolder, githubFolder, reposManager } = createMixedManagers(true);
+
+		try {
+			await adoFolder.updateRepositories();
+			await githubFolder.updateRepositories();
+
+			const hasAzdoCalls = executeCommand.getCalls().filter(c => c.args[0] === 'setContext' && c.args[1] === 'azdo:hasAzdoRemotes');
+			assert.ok(hasAzdoCalls.length > 0);
+			assert.strictEqual(hasAzdoCalls.at(-1)?.args[2], true);
+		} finally {
+			reposManager.dispose();
+			adoFolder.dispose();
+			githubFolder.dispose();
+		}
+	});
+
+	it('keeps NeedsAuthentication when a non-ADO folder loads after an unauthenticated ADO folder', async function () {
+		const { adoFolder, githubFolder, reposManager } = createMixedManagers(false);
+
+		try {
+			await adoFolder.updateRepositories();
+			assert.strictEqual(reposManager.state, ReposManagerState.NeedsAuthentication);
+
+			await githubFolder.updateRepositories();
+			assert.strictEqual(reposManager.state, ReposManagerState.NeedsAuthentication);
+		} finally {
+			reposManager.dispose();
+			adoFolder.dispose();
+			githubFolder.dispose();
+		}
+	});
+
+	it('removes only the closed repository and recomputes azdo:hasAzdoRemotes', async function () {
+		const executeCommand = sinon.spy(vscode.commands, 'executeCommand');
+		const { adoRepo, adoFolder, githubFolder, reposManager } = createMixedManagers(true);
+
+		try {
+			await adoFolder.updateRepositories();
+			await githubFolder.updateRepositories();
+
+			reposManager.removeRepo(adoRepo);
+			assert.strictEqual(reposManager.folderManagers.length, 1);
+			assert.strictEqual(reposManager.folderManagers[0], githubFolder);
+
+			const hasAzdoCalls = executeCommand.getCalls().filter(c => c.args[0] === 'setContext' && c.args[1] === 'azdo:hasAzdoRemotes');
+			assert.strictEqual(hasAzdoCalls.at(-1)?.args[2], false);
+		} finally {
+			reposManager.dispose();
+			githubFolder.dispose();
+		}
 	});
 });

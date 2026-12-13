@@ -93,7 +93,8 @@ export class PullRequestOverviewPanel extends WebviewBase {
 	 */
 	public static readonly panels: Map<number, PullRequestOverviewPanel> = new Map();
 
-	protected static readonly _viewType: string = 'PullRequestOverview';
+	public static readonly viewType: string = 'adoWorkbench.PullRequestOverview';
+	protected static readonly _viewType: string = PullRequestOverviewPanel.viewType;
 	protected readonly _panel: vscode.WebviewPanel;
 
 	protected _item!: PullRequestModel;
