@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.2
+
+- **Persistent extension tabs across window reloads:** Registered `WebviewPanelSerializer`s and `onWebviewPanel` activation events for all 5 extension tab types (**PR Overview**, **Pull Request Dashboard**, **Work Item Detail**, **Work Graph**, and **Pipeline Run**), added startup repo-discovery retry for restored PR tabs, and persisted the active PR Overview sub-tab (`Conversation` / `Code review` / `Files changed`) and sidebar visibility.
+- **Files changed tab fixes:**
+  - Fixed blank filenames on deleted (`D`) files by falling back to `previous_filename` (`originalPath`) in PR Overview summaries, the Files changed view, and `#ado_get_pull_request` / `#ado_get_pr_diff` tools.
+  - Updated walkthrough group cards to render full per-file rows, respect the **Tree / List** view toggle with compact collapsible folder hierarchies, and honor the path search and criticality/issues filter bar.
+
 ## 0.3.1
 
 - **Related Work Items & Related Pull Requests status indicators:**

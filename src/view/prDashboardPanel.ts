@@ -124,7 +124,8 @@ function toPayload(folderManager: FolderRepositoryManager, pr: PullRequestModel)
 // (author, reviewers, blockers) fits on screen at once.
 export class PullRequestDashboardPanel extends WebviewBase {
 	public static readonly ID: string = 'PullRequestDashboardPanel';
-	protected static readonly _viewType: string = 'adoWorkbench.PullRequestDashboard';
+	public static readonly viewType: string = 'adoWorkbench.PullRequestDashboard';
+	protected static readonly _viewType: string = PullRequestDashboardPanel.viewType;
 	private static _panel: PullRequestDashboardPanel | undefined;
 
 	protected readonly _panel: vscode.WebviewPanel;
@@ -165,12 +166,31 @@ export class PullRequestDashboardPanel extends WebviewBase {
 		this._panel = new PullRequestDashboardPanel(extensionPath, reposManager, telemetry, workItem, userManager);
 	}
 
+	public static revive(
+		panel: vscode.WebviewPanel,
+		extensionPath: string,
+		reposManager: RepositoriesManager,
+		telemetry: ITelemetry,
+		workItem: AzdoWorkItem,
+		userManager: AzdoUserManager,
+	): void {
+		if (this._panel) {
+			this._panel._panel.dispose();
+		}
+		panel.webview.options = {
+			enableScripts: true,
+			localResourceRoots: [vscode.Uri.file(path.join(extensionPath, 'dist'))],
+		};
+		this._panel = new PullRequestDashboardPanel(extensionPath, reposManager, telemetry, workItem, userManager, panel);
+	}
+
 	private constructor(
 		extensionPath: string,
 		reposManager: RepositoriesManager,
 		telemetry: ITelemetry,
 		workItem: AzdoWorkItem,
 		userManager: AzdoUserManager,
+		existingPanel?: vscode.WebviewPanel,
 	) {
 		super();
 		this._extensionPath = extensionPath;
@@ -179,16 +199,18 @@ export class PullRequestDashboardPanel extends WebviewBase {
 		this._workItem = workItem;
 		this._userManager = userManager;
 
-		this._panel = vscode.window.createWebviewPanel(
-			PullRequestDashboardPanel._viewType,
-			'Pull Request Dashboard',
-			vscode.ViewColumn.Active,
-			{
-				enableScripts: true,
-				retainContextWhenHidden: true,
-				localResourceRoots: [vscode.Uri.file(path.join(extensionPath, 'dist'))],
-			},
-		);
+		this._panel =
+			existingPanel ??
+			vscode.window.createWebviewPanel(
+				PullRequestDashboardPanel._viewType,
+				'Pull Request Dashboard',
+				vscode.ViewColumn.Active,
+				{
+					enableScripts: true,
+					retainContextWhenHidden: true,
+					localResourceRoots: [vscode.Uri.file(path.join(extensionPath, 'dist'))],
+				},
+			);
 
 		this._webview = this._panel.webview;
 		super.initialize();

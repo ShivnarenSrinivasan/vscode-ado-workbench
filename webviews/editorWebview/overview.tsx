@@ -8,7 +8,7 @@ import { PullRequestStatus } from 'azure-devops-node-api/interfaces/GitInterface
 import * as React from 'react';
 import { useEffect, useState } from 'react';
 import { isLowSignalSuggestion } from '../../src/common/codeReviewReport';
-import { PullRequest } from '../common/cache';
+import { PullRequest, updateState } from '../common/cache';
 
 import { ChangedFiles } from '../components/changedFiles';
 import { AddComment, CommentView } from '../components/comment';
@@ -23,12 +23,27 @@ export const Overview = (pr: PullRequest) => {
 	// on a completed/abandoned PR (header buttons, title Edit, vote panel, reviewer/work-item add and
 	// remove, the Close button).
 	const isActive = pr.state === PullRequestStatus.Active;
-	const [tab, setTab] = useState<'conversation' | 'review' | 'files'>(pr.initialTab ?? 'conversation');
-	const [sidebarOpen, setSidebarOpen] = useState(true);
+	const [tab, setTabState] = useState<'conversation' | 'review' | 'files'>(
+		pr.initialTab ?? pr.activeTab ?? 'conversation',
+	);
+	const [sidebarOpen, setSidebarOpenState] = useState(pr.sidebarOpen ?? true);
+	const setTab = (next: 'conversation' | 'review' | 'files') => {
+		setTabState(next);
+		updateState({ activeTab: next });
+	};
+	const setSidebarOpen = (updater: boolean | ((prev: boolean) => boolean)) => {
+		setSidebarOpenState(prev => {
+			const next = typeof updater === 'function' ? updater(prev) : updater;
+			updateState({ sidebarOpen: next });
+			return next;
+		});
+	};
 	useEffect(() => {
-		if (pr.initialTab) {
-			setTab(pr.initialTab);
+		if (!pr.initialTab) {
+			return;
 		}
+		setTabState(pr.initialTab);
+		updateState({ activeTab: pr.initialTab });
 	}, [pr.initialTab]);
 	const fileCount = pr.fileChanges?.length ?? 0;
 	const reviewReports = pr.reviewReports ?? [];

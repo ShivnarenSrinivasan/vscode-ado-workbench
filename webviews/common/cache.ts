@@ -108,6 +108,10 @@ export interface PullRequest {
 	reviewReports?: AttachedCodeReviewReport[];
 	/** Optional tab to activate when opened from an external surface (e.g. Dashboard Code review pill). */
 	initialTab?: 'conversation' | 'review' | 'files';
+	/** Persisted active tab across window reloads. */
+	activeTab?: 'conversation' | 'review' | 'files';
+	/** Persisted sidebar visibility across window reloads. */
+	sidebarOpen?: boolean;
 	commits: GitCommitRef[];
 	currentUser: Identity;
 	workItems: WorkItem[];
@@ -130,6 +134,12 @@ export function setState(pullRequest: PullRequest): void {
 
 	if (oldPullRequest && oldPullRequest.number && oldPullRequest.number === pullRequest.number) {
 		pullRequest.pendingCommentText = oldPullRequest.pendingCommentText;
+		if (!pullRequest.activeTab && oldPullRequest.activeTab) {
+			pullRequest.activeTab = oldPullRequest.activeTab;
+		}
+		if (pullRequest.sidebarOpen === undefined && oldPullRequest.sidebarOpen !== undefined) {
+			pullRequest.sidebarOpen = oldPullRequest.sidebarOpen;
+		}
 	}
 
 	if (pullRequest) {

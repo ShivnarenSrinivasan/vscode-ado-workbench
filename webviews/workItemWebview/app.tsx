@@ -14,7 +14,7 @@ import {
 	WorkItemRelationSummary,
 } from '../../src/boards/boardsService';
 import { getPrStatusMeta } from '../../src/common/statusMeta';
-import { getMessageHandler, MessageHandler } from '../common/message';
+import { getMessageHandler, MessageHandler, vscode } from '../common/message';
 import { RichHtmlEditor, RichHtmlRenderer } from '../components/richHtml';
 import { PrBranchIcon, PrStatusBadge, WorkItemStateBadge, WorkItemTypeIcon } from '../components/statusIcons';
 
@@ -199,6 +199,7 @@ function WorkItemApp() {
 				setTitleDraft(detail.title);
 				setTagsDraft(detail.tags.join('; '));
 				setError(undefined);
+				vscode.setState({ workItemId: detail.id });
 			} else if (message?.command === 'workItem.error') {
 				setError(String(message.message ?? 'Failed to load work item'));
 			}

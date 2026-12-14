@@ -60,6 +60,33 @@ export class WorkGraphPanel extends WebviewBase {
 		return this._currentPanel;
 	}
 
+	public static async revive(
+		panel: vscode.WebviewPanel,
+		extensionPath: string,
+		workGraphService: WorkGraphService,
+		projectScope: ProjectScopeService,
+		callbacks: WorkGraphPanelCallbacks,
+		focusWorkItemId?: number,
+	): Promise<WorkGraphPanel> {
+		if (this._currentPanel) {
+			this._currentPanel._panel.dispose();
+		}
+		panel.webview.options = {
+			enableScripts: true,
+			localResourceRoots: [vscode.Uri.file(path.join(extensionPath, 'dist'))],
+		};
+		this._currentPanel = new WorkGraphPanel(
+			panel,
+			extensionPath,
+			workGraphService,
+			projectScope,
+			callbacks,
+			focusWorkItemId,
+		);
+		await this._currentPanel.refresh();
+		return this._currentPanel;
+	}
+
 	private constructor(
 		panel: vscode.WebviewPanel,
 		private readonly _extensionPath: string,

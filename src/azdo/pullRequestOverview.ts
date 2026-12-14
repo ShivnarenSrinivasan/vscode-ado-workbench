@@ -569,7 +569,8 @@ export class PullRequestOverviewPanel extends WebviewBase {
 				}
 			}
 			return {
-				fileName: change.filename,
+				// AzDO reports deleted files with an empty `filename`; their path lives in `previous_filename`.
+				fileName: change.filename || change.previous_filename || '',
 				previousFileName: change.previous_filename,
 				status: normalizeChangeStatus(change.status),
 				additions,

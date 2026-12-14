@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { WorkGraphNode, WorkGraphNodeKind, WorkGraphPayload } from '../../src/boards/workGraphService';
 import { applyCollapseState } from '../../src/common/workGraphCollapse';
-import { getMessageHandler, MessageHandler } from '../common/message';
+import { getMessageHandler, MessageHandler, vscode } from '../common/message';
 
 export function main() {
 	const root = document.querySelector('#app');
@@ -184,8 +184,10 @@ function WorkGraphApp() {
 	const [handler] = useState<MessageHandler>(() =>
 		getMessageHandler(message => {
 			if (message?.command === 'graph.update' && message.payload) {
-				setPayload(message.payload as WorkGraphPayload);
+				const next = message.payload as WorkGraphPayload;
+				setPayload(next);
 				setError(undefined);
+				vscode.setState({ focusWorkItemId: next.focusWorkItemId });
 			} else if (message?.command === 'graph.error') {
 				setError(String(message.message ?? 'Failed to load work graph'));
 			}

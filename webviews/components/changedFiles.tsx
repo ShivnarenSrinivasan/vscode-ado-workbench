@@ -198,31 +198,93 @@ const FolderNode = ({
 	);
 };
 
+function collectGroupEntries(
+	paths: readonly string[],
+	entryByNormPath: Map<string, EnrichedChangedFile>,
+	filterMode: FilterMode,
+	searchQuery: string,
+): { matchedEntries: EnrichedChangedFile[]; unmappedPaths: string[] } {
+	const matchedEntries: EnrichedChangedFile[] = [];
+	const unmappedPaths: string[] = [];
+	const seen = new Set<string>();
+	for (const p of paths) {
+		const norm = normalizeChangedPath(p);
+		if (seen.has(norm)) {
+			continue;
+		}
+		seen.add(norm);
+		const enriched = entryByNormPath.get(norm);
+		if (enriched) {
+			if (matchesFilter(enriched, filterMode, searchQuery)) {
+				matchedEntries.push(enriched);
+			}
+		} else if (!searchQuery || norm.toLowerCase().includes(searchQuery)) {
+			unmappedPaths.push(p);
+		}
+	}
+	return { matchedEntries, unmappedPaths };
+}
+
+function computeGroupStats(
+	group: WalkthroughGroup,
+	fileByNormPath: Map<string, FileChangeSummary>,
+): { adds: number; dels: number } {
+	if (group.additions !== undefined || group.deletions !== undefined) {
+		return { adds: group.additions ?? 0, dels: group.deletions ?? 0 };
+	}
+	let adds = 0;
+	let dels = 0;
+	for (const p of group.paths) {
+		const f = fileByNormPath.get(normalizeChangedPath(p));
+		if (f) {
+			adds += f.additions;
+			dels += f.deletions;
+		}
+	}
+	return { adds, dels };
+}
+
 const MechanicalGroupCard = ({
 	group,
 	fileByNormPath,
+	entryByNormPath,
+	viewMode,
+	sortBy,
+	filterMode,
+	searchQuery,
+	hasWalkthrough,
+	autoCollapseLow,
 }: {
 	group: WalkthroughGroup;
 	fileByNormPath: Map<string, FileChangeSummary>;
+	entryByNormPath: Map<string, EnrichedChangedFile>;
+	viewMode: 'tree' | 'list';
+	sortBy: 'criticality' | 'path';
+	filterMode: FilterMode;
+	searchQuery: string;
+	hasWalkthrough: boolean;
+	autoCollapseLow: boolean;
 }) => {
 	const { openFileDiff } = useContext(PullRequestContext);
-	let adds = group.additions ?? 0;
-	let dels = group.deletions ?? 0;
-	if (group.additions === undefined && group.deletions === undefined) {
-		for (const p of group.paths) {
-			const f = fileByNormPath.get(normalizeChangedPath(p));
-			if (f) {
-				adds += f.additions;
-				dels += f.deletions;
-			}
-		}
+	const { matchedEntries, unmappedPaths } = collectGroupEntries(group.paths, entryByNormPath, filterMode, searchQuery);
+	const isFiltered = filterMode !== 'all' || Boolean(searchQuery);
+	if (isFiltered && matchedEntries.length === 0 && unmappedPaths.length === 0) {
+		return null;
 	}
+
+	const { adds, dels } = computeGroupStats(group, fileByNormPath);
+	const groupTree = buildChangedFilesTree(matchedEntries, sortBy);
+	const orderedGroupEntries = sortEntriesForList(matchedEntries, hasWalkthrough, sortBy);
+	const visibleCount = matchedEntries.length + unmappedPaths.length;
+
 	return (
 		<details className="cf-group-card">
 			<summary className="cf-group-summary">
 				<span className="cf-group-title">{group.title}</span>
 				<span className="cf-group-kind">{group.kind}</span>
-				<span className="cf-folder-count">{group.paths.length} files</span>
+				<span className="cf-folder-count">
+					{visibleCount} {visibleCount === 1 ? 'file' : 'files'}
+				</span>
 				<span className={`cf-crit-pill rc-crit-${group.criticality}`}>{group.criticality.toUpperCase()}</span>
 				<span className="file-stats">
 					{adds > 0 ? <span className="additions">+{adds}</span> : null}
@@ -230,14 +292,28 @@ const MechanicalGroupCard = ({
 				</span>
 			</summary>
 			<div className="cf-group-body">
-				{group.description && <p className="cf-walkthrough-summary">{group.description}</p>}
+				{group.description && (
+					<p className="cf-walkthrough-summary">
+						<NavigableText text={group.description} />
+					</p>
+				)}
 				{group.command && (
 					<div className="rc-subnote">
 						Command: <code>{group.command}</code>
 					</div>
 				)}
 				<div className="cf-group-files">
-					{group.paths.map(p => (
+					{matchedEntries.length > 0 && (
+						<FilesListContent
+							viewMode={viewMode}
+							visibleEntries={matchedEntries}
+							orderedListEntries={orderedGroupEntries}
+							tree={groupTree}
+							groupsCount={1}
+							autoCollapseLow={autoCollapseLow}
+						/>
+					)}
+					{unmappedPaths.map(p => (
 						<button
 							key={p}
 							type="button"
@@ -275,6 +351,7 @@ function buildEnrichedEntries(
 ): {
 	allEntries: EnrichedChangedFile[];
 	fileByNormPath: Map<string, FileChangeSummary>;
+	entryByNormPath: Map<string, EnrichedChangedFile>;
 	groupedPaths: Set<string>;
 } {
 	const walkthroughByPath = new Map<string, WalkthroughFile>();
@@ -284,6 +361,7 @@ function buildEnrichedEntries(
 	}
 	const findingsByPath = buildFileFindingCounts(latestReview);
 	const fileByNormPath = new Map<string, FileChangeSummary>();
+	const entryByNormPath = new Map<string, EnrichedChangedFile>();
 	const groupedPaths = new Set<string>();
 	const groups = latestReview?.walkthrough?.groups ?? [];
 	for (const grp of groups) {
@@ -292,18 +370,22 @@ function buildEnrichedEntries(
 		}
 	}
 	const allEntries: EnrichedChangedFile[] = files.map(file => {
-		const norm = normalizeChangedPath(file.fileName);
-		fileByNormPath.set(norm, file);
+		const effectivePath = file.fileName || file.previousFileName || '';
+		const resolvedFile = effectivePath === file.fileName ? file : { ...file, fileName: effectivePath };
+		const norm = normalizeChangedPath(effectivePath);
+		fileByNormPath.set(norm, resolvedFile);
 		const segments = norm.split('/');
-		return {
-			file,
+		const entry: EnrichedChangedFile = {
+			file: resolvedFile,
 			normalizedPath: norm,
 			fileName: segments.at(-1) ?? norm,
 			walkthrough: walkthroughByPath.get(norm),
 			issues: findingsByPath.get(norm),
 		};
+		entryByNormPath.set(norm, entry);
+		return entry;
 	});
-	return { allEntries, fileByNormPath, groupedPaths };
+	return { allEntries, fileByNormPath, entryByNormPath, groupedPaths };
 }
 
 function sortEntriesForList(
@@ -381,7 +463,7 @@ export const ChangedFiles = ({
 		return <div className="changed-files-empty">No file changes to show.</div>;
 	}
 
-	const { allEntries, fileByNormPath, groupedPaths } = buildEnrichedEntries(files, latestReview);
+	const { allEntries, fileByNormPath, entryByNormPath, groupedPaths } = buildEnrichedEntries(files, latestReview);
 	const normalizedQuery = searchQuery.trim().toLowerCase();
 	const visibleEntries = allEntries.filter(
 		entry => !groupedPaths.has(entry.normalizedPath) && matchesFilter(entry, filterMode, normalizedQuery),
@@ -518,7 +600,18 @@ export const ChangedFiles = ({
 			{groups.length > 0 && (
 				<div className="cf-groups-list">
 					{groups.map((grp, idx) => (
-						<MechanicalGroupCard key={`${grp.title}:${idx}`} group={grp} fileByNormPath={fileByNormPath} />
+						<MechanicalGroupCard
+							key={`${grp.title}:${idx}`}
+							group={grp}
+							fileByNormPath={fileByNormPath}
+							entryByNormPath={entryByNormPath}
+							viewMode={viewMode}
+							sortBy={sortBy}
+							filterMode={filterMode}
+							searchQuery={normalizedQuery}
+							hasWalkthrough={hasWalkthrough}
+							autoCollapseLow={autoCollapseLow}
+						/>
 					))}
 				</div>
 			)}

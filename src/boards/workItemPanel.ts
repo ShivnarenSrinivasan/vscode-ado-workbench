@@ -58,6 +58,24 @@ export class WorkItemDetailPanel extends WebviewBase {
 		return instance;
 	}
 
+	public static async revive(
+		panel: vscode.WebviewPanel,
+		extensionPath: string,
+		workItemId: number,
+		boardsService: BoardsService,
+		userManager: AzdoUserManager,
+		callbacks: WorkItemPanelCallbacks,
+	): Promise<WorkItemDetailPanel> {
+		panel.webview.options = {
+			enableScripts: true,
+			localResourceRoots: [vscode.Uri.file(path.join(extensionPath, 'dist'))],
+		};
+		const instance = new WorkItemDetailPanel(panel, extensionPath, workItemId, boardsService, userManager, callbacks);
+		this.panels.set(workItemId, instance);
+		await instance.refresh();
+		return instance;
+	}
+
 	private constructor(
 		panel: vscode.WebviewPanel,
 		extensionPath: string,

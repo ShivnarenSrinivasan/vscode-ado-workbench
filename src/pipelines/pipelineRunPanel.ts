@@ -52,6 +52,25 @@ export class PipelineRunPanel extends WebviewBase {
 		return instance;
 	}
 
+	public static async revive(
+		panel: vscode.WebviewPanel,
+		extensionPath: string,
+		project: string,
+		runId: number,
+		pipelinesService: PipelinesService,
+		onDidMutate: () => void,
+	): Promise<PipelineRunPanel> {
+		const key = `${project.toLowerCase()}#${runId}`;
+		panel.webview.options = {
+			enableScripts: true,
+			localResourceRoots: [vscode.Uri.file(path.join(extensionPath, 'dist'))],
+		};
+		const instance = new PipelineRunPanel(panel, key, extensionPath, project, runId, pipelinesService, onDidMutate);
+		this.panels.set(key, instance);
+		await instance.refresh();
+		return instance;
+	}
+
 	private constructor(
 		panel: vscode.WebviewPanel,
 		key: string,

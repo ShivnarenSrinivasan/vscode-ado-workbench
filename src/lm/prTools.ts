@@ -259,7 +259,7 @@ export function registerPullRequestLanguageModelTools(
 						isRequired: Boolean(r.isRequired),
 					})),
 					changedFiles: files.map(f => ({
-						path: f.filename,
+						path: f.filename || f.previous_filename || '',
 						previousPath: f.previous_filename,
 						status: f.status,
 					})),
@@ -277,7 +277,7 @@ export function registerPullRequestLanguageModelTools(
 				const files = (await pr.getFileChangesInfo().catch(() => [])) ?? [];
 				const targetPath = input.filePath?.replace(/^\/+/, '');
 				const filtered = targetPath
-					? files.filter(f => f.filename.replace(/^\/+/, '') === targetPath)
+					? files.filter(f => (f.filename || f.previous_filename || '').replace(/^\/+/, '') === targetPath)
 					: files.slice(0, Math.max(1, Math.min(input.maxFiles ?? 25, 50)));
 
 				const fm = reposManager.folderManagers.find(f =>
@@ -295,8 +295,9 @@ export function registerPullRequestLanguageModelTools(
 						truncated = true;
 						break;
 					}
+					const filePath = f.filename || f.previous_filename || '';
 					if (!repo) {
-						diffs.push({ path: f.filename, status: String(f.status), diff: '(no local repository available for diff)' });
+						diffs.push({ path: filePath, status: String(f.status), diff: '(no local repository available for diff)' });
 						continue;
 					}
 					try {
@@ -308,9 +309,9 @@ export function registerPullRequestLanguageModelTools(
 						const remaining = MAX_DIFF_CHARS - totalChars;
 						const clipped = text.length > remaining ? `${text.slice(0, remaining)}\n... (truncated)` : text;
 						totalChars += clipped.length;
-						diffs.push({ path: f.filename, status: String(f.status), diff: clipped });
+						diffs.push({ path: filePath, status: String(f.status), diff: clipped });
 					} catch (e) {
-						diffs.push({ path: f.filename, status: String(f.status), diff: `(failed to load diff: ${formatError(e)})` });
+						diffs.push({ path: filePath, status: String(f.status), diff: `(failed to load diff: ${formatError(e)})` });
 					}
 				}
 

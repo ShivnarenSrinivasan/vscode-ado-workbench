@@ -8,7 +8,7 @@ import * as React from 'react';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PipelineRunDetailPayload, PipelineStepNode } from '../../src/pipelines/pipelinesService';
-import { getMessageHandler, MessageHandler } from '../common/message';
+import { getMessageHandler, MessageHandler, vscode } from '../common/message';
 
 export function main() {
 	const root = document.querySelector('#app');
@@ -145,8 +145,10 @@ function PipelineRunApp() {
 	const [handler] = useState<MessageHandler>(() =>
 		getMessageHandler(message => {
 			if (message?.command === 'run.update' && message.detail) {
-				setDetail(message.detail as PipelineRunDetailPayload);
+				const next = message.detail as PipelineRunDetailPayload;
+				setDetail(next);
 				setError(undefined);
+				vscode.setState({ project: next.run.project, runId: next.run.id });
 			} else if (message?.command === 'run.error') {
 				setError(String(message.message ?? 'Failed to load pipeline run'));
 			}

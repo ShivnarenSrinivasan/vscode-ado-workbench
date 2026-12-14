@@ -19,6 +19,9 @@ import { AzdoWorkItem } from './azdo/workItem';
 import { BoardsService } from './boards/boardsService';
 import { BoardsTreeDataProvider } from './boards/boardsTreeDataProvider';
 import { registerBoardsCommands } from './boards/commands';
+import { WorkGraphPanel } from './boards/workGraphPanel';
+import { WorkGraphService } from './boards/workGraphService';
+import { WorkItemDetailPanel } from './boards/workItemPanel';
 import { registerCommands } from './commands';
 import { parsePullRequestDeepLink, PullRequestDeepLinkParams } from './common/deepLink';
 import { LocalCache } from './common/localCache';
@@ -36,11 +39,13 @@ import { MockRepository } from './gitProviders/mockRepository';
 import { registerPullRequestLanguageModelTools } from './lm/prTools';
 import { registerPipelinesCommands } from './pipelines/commands';
 import { PipelineLogContentProvider, URI_SCHEME_PIPELINE_LOG } from './pipelines/pipelineLogContentProvider';
+import { PipelineRunPanel } from './pipelines/pipelineRunPanel';
 import { PipelinesService } from './pipelines/pipelinesService';
 import { PipelinesTreeDataProvider } from './pipelines/pipelinesTreeDataProvider';
 import { FileTypeDecorationProvider } from './view/fileTypeDecorationProvider';
 import { getInMemPRContentProvider } from './view/inMemPRContentProvider';
 import { PullRequestChangesTreeDataProvider } from './view/prChangesTreeDataProvider';
+import { PullRequestDashboardPanel } from './view/prDashboardPanel';
 import { PullRequestsTreeDataProvider } from './view/prsTreeDataProvider';
 import { ReviewManager } from './view/reviewManager';
 import { ReviewsManager } from './view/reviewsManager';
@@ -61,7 +66,37 @@ const extensionState: {
 	telemetry: TelemetryReporter | undefined;
 	deepLinkProcessor: ((uri: vscode.Uri) => void) | undefined;
 	reposManager: RepositoriesManager | undefined;
-} = { telemetry: undefined, deepLinkProcessor: undefined, reposManager: undefined };
+	reposManagerWaiters: ((rm: RepositoriesManager) => void)[];
+} = { telemetry: undefined, deepLinkProcessor: undefined, reposManager: undefined, reposManagerWaiters: [] };
+
+function waitForReposManager(timeoutMs = 25_000): Promise<RepositoriesManager | undefined> {
+	if (extensionState.reposManager) {
+		return Promise.resolve(extensionState.reposManager);
+	}
+	return new Promise(resolve => {
+		const timer = setTimeout(() => resolve(extensionState.reposManager), timeoutMs);
+		extensionState.reposManagerWaiters.push(rm => {
+			clearTimeout(timer);
+			resolve(rm);
+		});
+	});
+}
+
+async function resolveDeepLinkTargetWithRetry(
+	reposManager: RepositoriesManager,
+	params: PullRequestDeepLinkParams,
+) {
+	await waitForRepositoriesLoaded(reposManager);
+	for (const delay of [0, 1500, 3500, 7000]) {
+		if (delay > 0) {
+			await new Promise(resolve => setTimeout(resolve, delay));
+		}
+		const target = findDeepLinkTarget(reposManager, params);
+		if (target) {
+			return target;
+		}
+	}
+}
 
 const pendingDeepLinkUris: vscode.Uri[] = [];
 
@@ -183,33 +218,6 @@ async function initGitFeatures(
 	pendingDeepLinkUris.length = 0;
 	bufferedDeepLinkUris.forEach(uri => deepLinkProcessor(uri));
 
-	// Persist open PR tabs across window reloads: VS Code keeps a placeholder for each open PR webview
-	// and calls this serializer on reactivation with the state the webview saved (which includes the PR
-	// identity under `restore`). Re-resolve the PR - reusing the deep-link resolver - and re-hydrate the
-	// panel it hands back.
-	context.subscriptions.push(
-		vscode.window.registerWebviewPanelSerializer(PullRequestOverviewPanel.viewType, {
-			async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: { restore?: PullRequestDeepLinkParams }) {
-				const params = state?.restore;
-				if (!params) {
-					panel.dispose();
-					return;
-				}
-				await waitForRepositoriesLoaded(reposManager);
-				const target = findDeepLinkTarget(reposManager, params);
-				if (!target) {
-					panel.dispose();
-					return;
-				}
-				const pr = await target.azdoRepository.getPullRequest(params.prNumber);
-				if (!pr) {
-					panel.dispose();
-					return;
-				}
-				PullRequestOverviewPanel.revive(panel, context.extensionPath, target.folderManager, pr, workItem, userManager);
-			},
-		}),
-	);
 	const layout = vscode.workspace.getConfiguration(SETTINGS_NAMESPACE).get<string>('fileListLayout');
 	await vscode.commands.executeCommand('setContext', 'fileListLayout:flat', layout === 'flat');
 
@@ -283,6 +291,11 @@ async function initGitFeatures(
 	// nested repos slightly after we initialize, and this catches the stragglers automatically (the
 	// reload race) instead of the user having to reload again. All idempotent.
 	reconcileRepositories();
+	const waiters = [...extensionState.reposManagerWaiters];
+	extensionState.reposManagerWaiters.length = 0;
+	for (const waiter of waiters) {
+		waiter(reposManager);
+	}
 	for (const delay of [1500, 5000, 15_000, 30_000]) {
 		const handle = setTimeout(() => reconcileRepositories(), delay);
 		context.subscriptions.push(new vscode.Disposable(() => clearTimeout(handle)));
@@ -483,6 +496,93 @@ export async function activate(context: vscode.ExtensionContext): Promise<GitApi
 	const pipelinesTree = new PipelinesTreeDataProvider(pipelinesService, projectScope, credentialStore);
 	context.subscriptions.push(pipelinesTree);
 	registerPipelinesCommands(context, pipelinesService, pipelinesTree, projectScope);
+
+	// Register WebviewPanelSerializers for all 5 extension tab types during activate() so VS Code
+	// can restore open PRs, the Dashboard, Work Items, Work Graph, and Pipeline Runs across reloads.
+	const workGraphService = new WorkGraphService(credentialStore, boardsService, localCache);
+	const openWorkItemFromRestoredPanel = async (id: number) => {
+		await vscode.commands.executeCommand('adoWorkbench.boards.openWorkItem', id);
+	};
+	context.subscriptions.push(
+		vscode.window.registerWebviewPanelSerializer(PullRequestOverviewPanel.viewType, {
+			async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: { restore?: PullRequestDeepLinkParams }) {
+				const params = state?.restore;
+				if (!params) {
+					panel.dispose();
+					return;
+				}
+				const rm = await waitForReposManager();
+				if (!rm) {
+					panel.dispose();
+					return;
+				}
+				const target = await resolveDeepLinkTargetWithRetry(rm, params);
+				if (!target) {
+					panel.dispose();
+					return;
+				}
+				const pr = await target.azdoRepository.getPullRequest(params.prNumber);
+				if (!pr) {
+					panel.dispose();
+					return;
+				}
+				PullRequestOverviewPanel.revive(panel, context.extensionPath, target.folderManager, pr, workItem, userManager);
+			},
+		}),
+		vscode.window.registerWebviewPanelSerializer(PullRequestDashboardPanel.viewType, {
+			async deserializeWebviewPanel(panel: vscode.WebviewPanel) {
+				const rm = await waitForReposManager();
+				if (!rm) {
+					panel.dispose();
+					return;
+				}
+				PullRequestDashboardPanel.revive(panel, context.extensionPath, rm, telemetry, workItem, userManager);
+			},
+		}),
+		vscode.window.registerWebviewPanelSerializer(WorkItemDetailPanel.viewType, {
+			async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: { workItemId?: number }) {
+				if (!state?.workItemId) {
+					panel.dispose();
+					return;
+				}
+				await WorkItemDetailPanel.revive(panel, context.extensionPath, state.workItemId, boardsService, userManager, {
+					onDidMutateWorkItem: () => boardsTree.refresh(),
+					onOpenPullRequest: openLinkedPullRequest,
+				});
+			},
+		}),
+		vscode.window.registerWebviewPanelSerializer(WorkGraphPanel.viewType, {
+			async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: { focusWorkItemId?: number }) {
+				await WorkGraphPanel.revive(
+					panel,
+					context.extensionPath,
+					workGraphService,
+					projectScope,
+					{
+						onOpenWorkItem: openWorkItemFromRestoredPanel,
+						onOpenPullRequest: openLinkedPullRequest,
+					},
+					state?.focusWorkItemId,
+				);
+			},
+		}),
+		vscode.window.registerWebviewPanelSerializer(PipelineRunPanel.viewType, {
+			async deserializeWebviewPanel(panel: vscode.WebviewPanel, state: { project?: string; runId?: number }) {
+				if (!state?.project || !state?.runId) {
+					panel.dispose();
+					return;
+				}
+				await PipelineRunPanel.revive(
+					panel,
+					context.extensionPath,
+					state.project,
+					state.runId,
+					pipelinesService,
+					() => pipelinesTree.refresh(),
+				);
+			},
+		}),
+	);
 
 	context.subscriptions.push(
 		vscode.commands.registerCommand('adoWorkbench.signin', async () => {
