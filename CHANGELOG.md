@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0
+
+- **Azure Boards & Work Items (`adoWorkbench.workItems`):**
+  - Added multi-project **Work Items** sidebar view (*Assigned to Me*, *Current Sprint*, *Recent*, server *Saved Queries* under My/Shared Queries, and config-driven *Custom Queries* via `adoWorkbench.boards.queries`).
+  - Added multi-tab **Work Item Detail** React webview with inline editing of standard fields (Title, State, Assignee, Priority, Area Path, Iteration Path, Tags), format-aware HTML/Markdown editing (DOM-sanitized `RichHtmlRenderer` with authenticated ADO images + lightweight WYSIWYG editor), Markdown Discussion comments, read-only custom fields, and Work Item ↔ Pull Request cross-links.
+  - Added **Start Working on Work Item** flow (default-branch base ref with `HEAD`/custom branch option, configurable `adoWorkbench.boards.branchPattern`, optional auto-assign and state transition) and a QuickPick **Create Work Item** wizard.
+- **Interactive Cross-Project Work Graph (`adoWorkbench.boards.openWorkGraph`):**
+  - Added Neo4j NVL-powered **Work Graph** webview visualizing cross-project hierarchies (Epic → Feature → User Story/Bug → Task ↔ Pull Request) with Hierarchical and Force-Directed layouts, Project/Type/State/Search filters, node inspector, **Collapse All / Expand All** and per-node **Collapse/Expand Children** (`(+N)` hidden badges), progressive **Load Linked Neighbors**, drag-to-pan, scroll zoom, viewport controls, and keyboard navigation.
+- **Azure Pipelines (`adoWorkbench.pipelines`):**
+  - Added **Pipelines** sidebar view (*Starred*, *My Recent Runs*, and *Pipelines* with Workspace Repos / All toggle) expanding into Runs → Stages → Jobs, with targeted polling for active runs.
+  - Added per-user **Starred Pipelines** synced via Azure DevOps Favorites API (with `globalState` fallback) and read-only YAML-first Pipeline metadata (local YAML header comments → ADO description → `adoWorkbench.pipelines.metadata`) plus **Open Pipeline YAML** for PR-governed edits.
+  - Added **Pipeline Run** React webview (Stage/Job/Step timeline, Artifacts, Queue New Run, Cancel Run) and read-only ANSI-stripped virtual step logs (`adoWorkbench-pipeline-log://`), plus PR build-validation check → Pipeline Run cross-link.
+- **Offline-capable local cache:** Added persistent `LocalCache` (`workspaceState`-backed, LRU-capped) across Boards, Work Graph, and Pipelines so previously loaded data stays browsable offline; explicit **Refresh** invalidates when online and preserves cached snapshots if offline.
+- **Platform & namespace modernization:** Decoupled org-level activation from Git repo discovery, centralized per-hub ADO API client caching/invalidation, standardized view/context/URI namespaces to `adoWorkbench`, and upgraded webviews to React 19 and `react-markdown` v10.
+
 ## 0.1.3
 
 - **Streamlined Pull Requests sidebar:** Consolidated the duplicate Dashboard and Pull Requests trees into a single **Pull Requests** view with persisted **Filter**, **Group By** (`Flat`, `Repository`, `Author`, `Vote / Status`), **Sort By** (`Recent Activity`, `Created Date`, `Title`, `Work Item Priority`), live section header summary, and instant **Show more** pagination (25 per page).

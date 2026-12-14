@@ -11,12 +11,10 @@ export const Spaced = ({ children }: { children: React.ReactNode }) => {
 	const count = React.Children.count(children);
 	return React.createElement(React.Fragment, {
 		children: React.Children.map(children, (c, i) => {
-			if (typeof c !== 'string') {
-				return c;
-			}
 			const leading = i > 0 ? nbsp : '';
 			const trailing = i < count - 1 ? nbsp : '';
-			return `${leading}${c}${trailing}`;
+			const out: React.ReactNode = typeof c === 'string' ? `${leading}${c}${trailing}` : c;
+			return out;
 		}),
 	});
 };

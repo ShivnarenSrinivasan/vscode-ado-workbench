@@ -152,7 +152,7 @@ function Confirm<T extends string>({
 }) {
 	const [isBusy, setBusy] = useState(false);
 
-	const onSubmit = async (event: React.FormEvent) => {
+	const onSubmit = async (event: React.SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
 
 		try {
