@@ -57,6 +57,12 @@ import {
 	removeLeadingSlash,
 } from './utils';
 import { Repository } from '../api/api';
+import {
+	AttachedCodeReviewReport,
+	extractReviewAttachmentNamesFromContent,
+	isReviewAttachmentFileName,
+	parseCodeReviewReport,
+} from '../common/codeReviewReport';
 import { IReviewThread, ViewedState } from '../common/comment';
 import { parseDiffAzdo } from '../common/diffHunk';
 import { GitChangeType, InMemFileChange, SlimFileChange } from '../common/file';
@@ -84,6 +90,45 @@ export interface ReviewThreadChangeEvent {
 	added: IReviewThread[];
 	changed: IReviewThread[];
 	removed: IReviewThread[];
+}
+
+function indexReviewAttachmentThreads(threads: GitPullRequestCommentThread[]): Map<string, number> {
+	const threadByFile = new Map<string, number>();
+	for (const thread of threads) {
+		if (thread.id === undefined) {
+			continue;
+		}
+		const comments = thread.comments ?? [];
+		for (const comment of comments) {
+			const names = extractReviewAttachmentNamesFromContent(comment.content ?? '');
+			for (const name of names) {
+				const key = name.toLowerCase();
+				if (!threadByFile.has(key)) {
+					threadByFile.set(key, thread.id);
+				}
+			}
+		}
+	}
+	return threadByFile;
+}
+
+function readStreamUtf8Bounded(stream: NodeJS.ReadableStream, maxBytes: number): Promise<string> {
+	const chunks: Buffer[] = [];
+	let total = 0;
+	return new Promise<string>((resolve, reject) => {
+		stream.on('data', (chunk: Buffer | string) => {
+			const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8');
+			total += buf.length;
+			if (total > maxBytes) {
+				stream.pause();
+				reject(new Error('Attachment exceeds size limit'));
+				return;
+			}
+			chunks.push(buf);
+		});
+		stream.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+		stream.on('error', reject);
+	});
 }
 
 export class PullRequestModel implements IPullRequestModel {
@@ -643,6 +688,61 @@ export class PullRequestModel implements IPullRequestModel {
 		const git = await azdo?.connection.getGitApi();
 
 		return await git?.getComments(repoId, this.getPullRequestId(), threadId);
+	}
+
+	/**
+	 * Fetches and validates any conforming `code-review-report` v1 JSON attachments on this PR,
+	 * linking each attachment to the active summary thread that explicitly references it.
+	 */
+	async getCodeReviewReports(threads?: GitPullRequestCommentThread[]): Promise<AttachedCodeReviewReport[]> {
+		const azdoRepo = await this.azdoRepository.ensure();
+		const repoId = (await azdoRepo.getRepositoryId()) || '';
+		const project = await azdoRepo.getRepositoryProject();
+		const git = await azdoRepo.azdo?.connection.getGitApi();
+		if (!git || !repoId) {
+			return [];
+		}
+
+		const attachments = (await git.getAttachments(repoId, this.getPullRequestId(), project)) ?? [];
+		if (attachments.length === 0) {
+			return [];
+		}
+
+		const threadByFile = indexReviewAttachmentThreads(threads ?? []);
+		const candidates = attachments.filter(att => {
+			const name = att.displayName?.trim() ?? '';
+			return name.length > 0 && (isReviewAttachmentFileName(name) || threadByFile.has(name.toLowerCase()));
+		});
+
+		const results: AttachedCodeReviewReport[] = [];
+		for (const att of candidates) {
+			const fileName = att.displayName!.trim();
+			try {
+				const stream = await git.getAttachmentContent(fileName, repoId, this.getPullRequestId(), project);
+				const rawText = await readStreamUtf8Bounded(stream, 2 * 1024 * 1024);
+				const parsed = parseCodeReviewReport(JSON.parse(rawText));
+				if (!parsed) {
+					continue;
+				}
+				results.push({
+					fileName,
+					attachmentUrl: att.url,
+					createdDate: att.createdDate ? new Date(att.createdDate).toISOString() : undefined,
+					threadId: threadByFile.get(fileName.toLowerCase()),
+					report: parsed,
+				});
+			} catch {
+				// Ignore unreadable or non-conforming attachments (progressive enhancement).
+			}
+		}
+
+		return results.toSorted((a, b) => {
+			const roundDiff = (b.report.round ?? 0) - (a.report.round ?? 0);
+			if (roundDiff !== 0) {
+				return roundDiff;
+			}
+			return new Date(b.report.reviewed_at).getTime() - new Date(a.report.reviewed_at).getTime();
+		});
 	}
 
 	async submitVote(vote: PullRequestVote): Promise<IdentityRefWithVote | undefined> {

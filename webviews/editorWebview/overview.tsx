@@ -6,13 +6,15 @@
 
 import { PullRequestStatus } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import * as React from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { isLowSignalSuggestion } from '../../src/common/codeReviewReport';
 import { PullRequest } from '../common/cache';
 
 import { ChangedFiles } from '../components/changedFiles';
 import { AddComment, CommentView } from '../components/comment';
 import { Header } from '../components/header';
 import StatusChecks from '../components/merge';
+import { ReviewSummaryCard } from '../components/reviewSummaryCard';
 import Sidebar from '../components/sidebar';
 import Timeline from '../components/timeline';
 
@@ -21,8 +23,21 @@ export const Overview = (pr: PullRequest) => {
 	// on a completed/abandoned PR (header buttons, title Edit, vote panel, reviewer/work-item add and
 	// remove, the Close button).
 	const isActive = pr.state === PullRequestStatus.Active;
-	const [tab, setTab] = useState<'conversation' | 'files'>('conversation');
+	const [tab, setTab] = useState<'conversation' | 'review' | 'files'>(pr.initialTab ?? 'conversation');
+	const [sidebarOpen, setSidebarOpen] = useState(true);
+	useEffect(() => {
+		if (pr.initialTab) {
+			setTab(pr.initialTab);
+		}
+	}, [pr.initialTab]);
 	const fileCount = pr.fileChanges?.length ?? 0;
+	const reviewReports = pr.reviewReports ?? [];
+	const hasReview = reviewReports.length > 0;
+	const latestReview = hasReview ? reviewReports[0].report : undefined;
+	const openIssueCount = latestReview
+		? latestReview.findings.filter(f => !isLowSignalSuggestion(f)).length
+		: 0;
+
 	return (
 		<>
 			<div id="title" className="title">
@@ -30,8 +45,8 @@ export const Overview = (pr: PullRequest) => {
 					<Header {...pr} isActive={isActive} />
 				</div>
 			</div>
-			<Sidebar {...pr} isActive={isActive} />
-			<div id="main">
+			{sidebarOpen && <Sidebar {...pr} isActive={isActive} />}
+			<div id="main" className={sidebarOpen ? undefined : 'full-width'}>
 				<div className="pr-tabs" role="tablist" aria-label="Pull request views">
 					<button
 						role="tab"
@@ -41,6 +56,17 @@ export const Overview = (pr: PullRequest) => {
 					>
 						Conversation
 					</button>
+					{hasReview && latestReview && (
+						<button
+							role="tab"
+							aria-selected={tab === 'review'}
+							className={`pr-tab pr-tab-review${tab === 'review' ? ' selected' : ''}`}
+							onClick={() => setTab('review')}
+						>
+							<span className={`rc-dot rc-tab-dot dot-${latestReview.verdict}`} />
+							Code review{openIssueCount > 0 ? ` (${openIssueCount})` : ''}
+						</button>
+					)}
 					<button
 						role="tab"
 						aria-selected={tab === 'files'}
@@ -49,8 +75,17 @@ export const Overview = (pr: PullRequest) => {
 					>
 						Files changed{fileCount > 0 ? ` (${fileCount})` : ''}
 					</button>
+					<button
+						type="button"
+						className="pr-sidebar-toggle"
+						aria-pressed={!sidebarOpen}
+						title={sidebarOpen ? 'Hide right sidebar to widen main view' : 'Show right sidebar'}
+						onClick={() => setSidebarOpen(prev => !prev)}
+					>
+						{sidebarOpen ? 'Hide sidebar ⇥' : '⇤ Show sidebar'}
+					</button>
 				</div>
-				{tab === 'conversation' ? (
+				{tab === 'conversation' && (
 					<>
 						{/* The PR description belongs above the policy/merge box (as in the ADO web UI), and is
 						    labelled so it does not read as just another comment. */}
@@ -74,11 +109,22 @@ export const Overview = (pr: PullRequest) => {
 						</div>
 						<StatusChecks pr={pr} isSimple={false} />
 						<AddComment {...pr} isActive={isActive} />
-						<Timeline threads={pr.threads ?? []} currentUser={pr.currentUser} />
+						<Timeline
+							threads={pr.threads ?? []}
+							currentUser={pr.currentUser}
+							reviewReports={reviewReports}
+							onOpenCodeReview={() => setTab('review')}
+						/>
 					</>
-				) : (
-					<ChangedFiles files={pr.fileChanges} />
 				)}
+				{tab === 'review' && hasReview && (
+					<ReviewSummaryCard
+						reports={reviewReports}
+						isCurrentlyCheckedOut={pr.isCurrentlyCheckedOut}
+						onOpenFilesChanged={() => setTab('files')}
+					/>
+				)}
+				{tab === 'files' && <ChangedFiles files={pr.fileChanges} latestReview={latestReview} />}
 			</div>
 		</>
 	);

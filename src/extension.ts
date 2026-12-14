@@ -10,6 +10,7 @@ import { GitApiImpl } from './api/api1';
 import { CredentialStore } from './azdo/credentials';
 import { FileReviewedStatusService } from './azdo/fileReviewedStatusService';
 import { FolderRepositoryManager, ReposManagerState, ReposManagerStateContext } from './azdo/folderRepositoryManager';
+import { initPrDiagnosticsStorage } from './azdo/prDiagnosticsService';
 import { ProjectScopeService } from './azdo/projectScope';
 import { PullRequestOverviewPanel } from './azdo/pullRequestOverview';
 import { RepositoriesManager } from './azdo/repositoriesManager';
@@ -514,6 +515,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<GitApi
 
 	Logger.appendLine('Looking for git repository');
 
+	initPrDiagnosticsStorage(context.workspaceState);
 	const prTree = new PullRequestsTreeDataProvider(telemetry, context.workspaceState);
 	context.subscriptions.push(prTree);
 

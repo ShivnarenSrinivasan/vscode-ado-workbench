@@ -1,0 +1,420 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ShivnarenSrinivasan/vscode-ado-workbench/main/docs/code-review-report.schema.json",
+  "title": "Code Review Report (v1)",
+  "description": "Vendor-neutral structured code review report for pull request attachments and rich IDE/web rendering.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "verdict",
+    "summary",
+    "repository",
+    "scope",
+    "base_sha",
+    "head_sha",
+    "reviewed_at",
+    "axes",
+    "findings"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$",
+      "description": "Semver 1.x version of this open review report schema."
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["clean", "warnings", "blockers", "error"],
+      "description": "Overall review verdict."
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "description": "1-4 sentence executive justification of the overall verdict."
+    },
+    "repository": {
+      "type": "string",
+      "minLength": 1
+    },
+    "branch": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "string",
+      "enum": ["full-diff", "paths", "working-tree", "incomplete"]
+    },
+    "base_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,40}$"
+    },
+    "head_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,40}$"
+    },
+    "dirty": {
+      "type": "boolean",
+      "default": false
+    },
+    "reviewed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "round": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "prior_attachment": {
+      "type": "string"
+    },
+    "axes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "verdict", "counts"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "verdict": {
+            "type": "string",
+            "enum": ["clean", "warnings", "blockers", "none"]
+          },
+          "explanation": { "type": "string" },
+          "confidence": {
+            "type": "string",
+            "enum": ["low", "medium", "high"]
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["blockers", "warnings", "suggestions", "files"],
+            "properties": {
+              "blockers": { "type": "integer", "minimum": 0 },
+              "warnings": { "type": "integer", "minimum": 0 },
+              "suggestions": { "type": "integer", "minimum": 0 },
+              "files": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "axis",
+          "path",
+          "start_line",
+          "end_line",
+          "severity",
+          "title",
+          "description",
+          "reasoning",
+          "confidence",
+          "likelihood"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Stable mechanism identifier (e.g. 'tenant-scope-missing') reused across rounds."
+          },
+          "axis": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Axis name matching an entry in axes[] (e.g. 'Standards' or 'Spec')."
+          },
+          "path": { "type": "string", "minLength": 1 },
+          "start_line": { "type": "integer", "minimum": 1 },
+          "end_line": { "type": "integer", "minimum": 1 },
+          "side": {
+            "type": "string",
+            "enum": ["RIGHT", "LEFT"],
+            "default": "RIGHT"
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["blocker", "warning", "suggestion"]
+          },
+          "title": { "type": "string", "minLength": 1 },
+          "description": { "type": "string", "minLength": 1 },
+          "reasoning": { "type": "string", "minLength": 1 },
+          "recommendation": { "type": "string" },
+          "patch": {
+            "type": "string",
+            "description": "Validated single-hunk unified diff against the post-change file."
+          },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "likelihood": { "type": "number", "minimum": 0, "maximum": 1 },
+          "status": {
+            "type": "string",
+            "enum": ["new", "persisting", "recurring", "contested"]
+          },
+          "rebuttal": {
+            "type": "string",
+            "description": "On a re-raise, why the author's prior reply does not resolve the finding."
+          },
+          "rule": { "type": "string" },
+          "code_url": { "type": "string", "format": "uri" },
+          "criticality": {
+            "type": "string",
+            "enum": ["critical", "high", "medium", "low"]
+          },
+          "inline_thread_id": { "type": "integer" }
+        }
+      }
+    },
+    "systemic_problems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "description", "severity", "reasoning", "confidence"],
+        "properties": {
+          "id": { "type": "string" },
+          "axis": { "type": "string" },
+          "title": { "type": "string", "minLength": 1 },
+          "description": { "type": "string", "minLength": 1 },
+          "severity": {
+            "type": "string",
+            "enum": ["blocker", "warning", "suggestion"]
+          },
+          "reasoning": { "type": "string", "minLength": 1 },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "likelihood": { "type": "number", "minimum": 0, "maximum": 1 },
+          "rebuttal": { "type": "string" },
+          "finding_ids": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "paths": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "walkthrough": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary", "files"],
+      "properties": {
+        "summary": { "type": "string", "minLength": 1 },
+        "highlights": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "groups": {
+          "type": "array",
+          "description": "Optional collapsible buckets for mechanical/bulk edits (e.g. regex renames, codemods, generated files) so large PRs avoid repetitive per-file descriptions.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title", "kind", "criticality", "paths"],
+            "properties": {
+              "title": { "type": "string", "minLength": 1 },
+              "kind": {
+                "type": "string",
+                "enum": ["mechanical", "generated", "rename", "logical"]
+              },
+              "description": { "type": "string" },
+              "command": { "type": "string" },
+              "criticality": {
+                "type": "string",
+                "enum": ["critical", "high", "medium", "low"]
+              },
+              "paths": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "minLength": 1 }
+              },
+              "additions": { "type": "integer", "minimum": 0 },
+              "deletions": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "description", "criticality"],
+            "properties": {
+              "path": { "type": "string", "minLength": 1 },
+              "description": { "type": "string", "minLength": 1 },
+              "details": {
+                "type": "array",
+                "description": "Optional per-file bullet highlights for substantive or large diffs, scaled proportionally to diff size and criticality.",
+                "items": { "type": "string", "minLength": 1 }
+              },
+              "criticality": {
+                "type": "string",
+                "enum": ["critical", "high", "medium", "low"]
+              },
+              "criticality_reason": { "type": "string" },
+              "carried_from_round": { "type": "integer", "minimum": 1 },
+              "additions": { "type": "integer", "minimum": 0 },
+              "deletions": { "type": "integer", "minimum": 0 },
+              "status": {
+                "type": "string",
+                "enum": ["added", "modified", "deleted", "renamed"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "convergence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["score", "threshold", "converged"],
+      "properties": {
+        "score": { "type": "number", "minimum": 0 },
+        "threshold": { "type": "number", "minimum": 0 },
+        "converged": { "type": "boolean" },
+        "rounds": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["round", "score"],
+            "properties": {
+              "round": { "type": "integer", "minimum": 1 },
+              "score": { "type": "number", "minimum": 0 },
+              "sha": { "type": "string" },
+              "ids": {
+                "type": "object",
+                "additionalProperties": { "type": "integer", "minimum": 0 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scope_metastasis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision_prompt", "recurring"],
+      "properties": {
+        "decision_prompt": { "type": "string", "minLength": 1 },
+        "recurring": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "consecutive_rounds", "start_round"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "consecutive_rounds": { "type": "integer", "minimum": 1 },
+              "start_round": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["rule", "status"],
+            "properties": {
+              "rule": { "type": "string", "minLength": 1 },
+              "layer": { "type": "string" },
+              "status": {
+                "type": "string",
+                "enum": ["verified", "failed", "n/a", "unverified"]
+              },
+              "notes": { "type": "string" },
+              "finding_ids": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          }
+        },
+        "spec_criteria": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["criterion", "status"],
+            "properties": {
+              "criterion": { "type": "string", "minLength": 1 },
+              "status": {
+                "type": "string",
+                "enum": ["met", "partial", "missing", "unverified"]
+              },
+              "evidence": { "type": "string" },
+              "finding_ids": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          }
+        },
+        "unfinished": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "limitations": { "type": "string" }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reviewer", "context"],
+      "properties": {
+        "reviewer": { "type": "string", "minLength": 1 },
+        "context": {
+          "type": "string",
+          "enum": ["fresh-session", "fresh-subagent", "inline"]
+        },
+        "model": { "type": "string" },
+        "tool": { "type": "string" },
+        "tool_version": { "type": "string" },
+        "layers": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "work_item": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id"],
+          "properties": {
+            "id": { "type": "string" },
+            "url": { "type": "string" },
+            "revision": { "type": "string" },
+            "source": { "type": "string" }
+          }
+        }
+      }
+    },
+    "reviewer_guide": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional coder-to-reviewer focus guidance, verified by the reviewer agent against the actual diff.",
+      "properties": {
+        "focus_areas": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "mechanical_notes": { "type": "string" },
+        "tradeoffs": { "type": "string" },
+        "verified_against_diff": { "type": "boolean" }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Optional producer-specific metadata bag."
+    }
+  }
+}

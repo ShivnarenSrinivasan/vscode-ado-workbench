@@ -18,7 +18,7 @@ import {
 } from 'azure-devops-node-api/interfaces/WorkItemTrackingInterfaces';
 import * as vscode from 'vscode';
 import { onDidUpdatePR } from '../commands';
-import { buildShareableLink, deepLinkParamsFromPullRequest } from '../common/deepLink';
+import { applySingleHunkPatch } from '../common/codeReviewReport';
 import { DiffChangeType, DiffHunk } from '../common/diffHunk';
 import Logger from '../common/logger';
 import { formatError } from '../common/utils';
@@ -28,7 +28,9 @@ import { fetchAuthenticatedImageAsDataUri } from './avatarCache';
 import { User } from './entitlementApi';
 import { FolderRepositoryManager } from './folderRepositoryManager';
 import { IRawFileChange, MergeMethod, MergeMethodsAvailability, PullRequestCompletion, ReviewState } from './interface';
+import { seedPrDiagnosticsFromOverview } from './prDiagnosticsService';
 import { PullRequestModel } from './pullRequestModel';
+import { NavigateReferenceRequest, navigateReviewReference } from './reviewNavigation';
 import { AzdoUserManager } from './userManager';
 import {
 	buildCompletionSummary,
@@ -38,6 +40,7 @@ import {
 	getThreadDiffHunkExcerpt,
 } from './utils';
 import { AzdoWorkItem } from './workItem';
+import { buildShareableLink, deepLinkParamsFromPullRequest } from '../common/deepLink';
 
 type FileChangeStatus = 'A' | 'M' | 'D' | 'R' | '?';
 
@@ -101,6 +104,8 @@ export class PullRequestOverviewPanel extends WebviewBase {
 	private _prNumber: number;
 	private _repositoryDefaultBranch!: string;
 	private _existingReviewers!: ReviewState[];
+	private _prFilePaths: string[] = [];
+	private _requestedInitialTab?: 'conversation' | 'review' | 'files';
 
 	private _changeActivePullRequestListener: vscode.Disposable | undefined;
 	private _extensionPath: string;
@@ -118,6 +123,7 @@ export class PullRequestOverviewPanel extends WebviewBase {
 		workItem: AzdoWorkItem,
 		azdoUserManager: AzdoUserManager,
 		toTheSide: boolean = false,
+		initialTab?: 'conversation' | 'review' | 'files',
 	) {
 		let activeColumn: vscode.ViewColumn | undefined;
 		if (toTheSide) {
@@ -148,6 +154,9 @@ export class PullRequestOverviewPanel extends WebviewBase {
 			this.panels.set(prNumber, panel);
 		}
 
+		if (initialTab) {
+			panel._requestedInitialTab = initialTab;
+		}
 		await panel.update(folderRepositoryManager, pr);
 	}
 
@@ -389,6 +398,14 @@ export class PullRequestOverviewPanel extends WebviewBase {
 			// Compute it once here (cheap - local git config only) so the button can skip rendering in
 			// that case instead of round-tripping just to find out.
 			const hasBranchToDelete = !!(await this._folderRepositoryManager.getBranchNameForPullRequest(pullRequest));
+			const fileSummaries = this.buildFileChangeSummaries(fileChanges);
+			this._prFilePaths = fileSummaries.map(f => f.fileName);
+			// Progressive enhancement: structured review JSON attachments never block the overview panel.
+			const reviewReports = await pullRequest.getCodeReviewReports(threads).catch(() => []);
+			// Free write-through to the shared diagnostics cache so sidebar & Dashboard update immediately.
+			seedPrDiagnosticsFromOverview(pullRequest, threads ?? [], policies ?? undefined, reviewReports);
+			const initialTab = this._requestedInitialTab;
+			this._requestedInitialTab = undefined;
 			const hasWritePermission = repositoryAccess!.hasWritePermission;
 			const mergeMethodsAvailability = repositoryAccess!.mergeMethodsAvailability;
 			const canEdit = hasWritePermission || canEditPr;
@@ -451,6 +468,8 @@ export class PullRequestOverviewPanel extends WebviewBase {
 					state: pullRequest.item.status,
 					threads: threads,
 					threadHunks: threadHunks,
+					reviewReports,
+					initialTab,
 					commits: commits,
 					isCurrentlyCheckedOut: isCurrentlyCheckedOut,
 					hasBranchToDelete,
@@ -602,35 +621,42 @@ export class PullRequestOverviewPanel extends WebviewBase {
 		if (result !== this.MESSAGE_UNHANDLED) {
 			return;
 		}
-		// Handled before the switch to keep the switch under the max-switch-cases lint limit.
-		if (message.command === 'alert') {
-			vscode.window.showErrorMessage(message.args);
-			return;
-		}
-		if (message.command === 'pr.copy-link') {
-			return this.copyLink(message);
-		}
-		// Handled before the switch to keep it under the max-switch-cases lint limit (as with 'alert').
-		if (message.command === 'pr.search-identities') {
-			return this.searchIdentities(message);
-		}
-		if (message.command === 'pr.search-workItems') {
-			return this.searchWorkItems(message);
-		}
-		if (message.command === 'pr.search-pullRequests') {
-			return this.searchPullRequests(message);
-		}
-		if (message.command === 'pr.add-label') {
-			return this.addLabelToPr(message);
-		}
-		if (message.command === 'pr.remove-label') {
-			return this.removeLabelFromPr(message);
-		}
-		if (message.command === 'pr.open-all-diffs') {
-			return this.openAllDiffs(message);
-		}
-		if (message.command === 'pr.fetch-image') {
-			return this.fetchImage(message);
+		const auxHandlers: Record<string, (msg: IRequestMessage<any>) => Promise<void> | void> = {
+			alert: msg => {
+				vscode.window.showErrorMessage(msg.args);
+			},
+			'pr.copy-link': msg => this.copyLink(msg),
+			'pr.search-identities': msg => this.searchIdentities(msg),
+			'pr.search-workItems': msg => this.searchWorkItems(msg),
+			'pr.search-pullRequests': msg => this.searchPullRequests(msg),
+			'pr.add-label': msg => this.addLabelToPr(msg),
+			'pr.remove-label': msg => this.removeLabelFromPr(msg),
+			'pr.open-all-diffs': msg => this.openAllDiffs(msg),
+			'pr.fetch-image': msg => this.fetchImage(msg),
+			'pr.open-review-file': msg => this.openReviewFile(msg),
+			'pr.navigate-reference': msg => this.navigateReference(msg),
+			'pr.apply-review-patch': msg => this.applyReviewPatch(msg),
+			'pr.open-diff': msg => this.openDiff(msg),
+			'pr.open-file-diff': msg => this.openFileDiff(msg),
+			'pr.open-workItem': async msg => {
+				const id = Number(msg.args?.id);
+				if (Number.isSafeInteger(id) && id > 0) {
+					await vscode.commands.executeCommand('adoWorkbench.boards.openWorkItem', id);
+				}
+				return this._replyMessage(msg, { ok: true });
+			},
+			'pr.open-pipeline-run': async msg => {
+				const runId = Number(msg.args?.runId);
+				const project = await this._item.azdoRepository.getRepositoryProject();
+				if (project && Number.isSafeInteger(runId) && runId > 0) {
+					await vscode.commands.executeCommand('adoWorkbench.pipelines.openRun', project, runId);
+				}
+				return this._replyMessage(msg, { ok: true });
+			},
+		};
+		const aux = auxHandlers[message.command];
+		if (aux) {
+			return aux(message);
 		}
 		switch (message.command) {
 			case 'pr.checkout':
@@ -659,10 +685,6 @@ export class PullRequestOverviewPanel extends WebviewBase {
 				return this.checkoutDefaultBranch(message);
 			case 'pr.apply-patch':
 				return this.applyPatch(message);
-			case 'pr.open-diff':
-				return this.openDiff(message);
-			case 'pr.open-file-diff':
-				return this.openFileDiff(message);
 			case 'pr.associate-workItem':
 				return this.associateWorkItemWithPR(message);
 			case 'pr.remove-workItem':
@@ -715,6 +737,69 @@ export class PullRequestOverviewPanel extends WebviewBase {
 				// Never drop a message silently: an unhandled command leaves the webview's awaited
 				// postMessage promise pending forever. Mirror the sidebar host's throwing default. (item 1e)
 				return this._throwError(message, `Unhandled message: ${message.command}`);
+		}
+	}
+
+	// Opens a reviewed file (preferring the PR diff when not checked out on the PR branch so the
+	// reviewer sees the actual PR content instead of a stale local branch).
+	private async openReviewFile(message: IRequestMessage<{ path: string; line?: number }>): Promise<void> {
+		const res = await navigateReviewReference(
+			this._folderRepositoryManager,
+			this._item,
+			{ kind: 'file', target: message.args?.path ?? '', line: message.args?.line },
+			this._prFilePaths,
+		);
+		return this._replyMessage(message, res);
+	}
+
+	private async navigateReference(message: IRequestMessage<NavigateReferenceRequest>): Promise<void> {
+		const res = await navigateReviewReference(
+			this._folderRepositoryManager,
+			this._item,
+			message.args,
+			this._prFilePaths,
+		);
+		return this._replyMessage(message, res);
+	}
+
+	// Deterministically applies a validated single-hunk unified diff patch to the local workspace
+	// file when the PR branch is checked out and context lines match verbatim.
+	private async applyReviewPatch(message: IRequestMessage<{ path: string; patch: string }>): Promise<void> {
+		try {
+			const isCheckedOut = this._item.equals(this._folderRepositoryManager.activePullRequest);
+			if (!isCheckedOut) {
+				return this._replyMessage(message, {
+					ok: false,
+					reason: 'Check out this pull request branch before applying a suggested fix.',
+				});
+			}
+			const relPath = (message.args?.path ?? '').replace(/^\/+/, '');
+			const patch = message.args?.patch ?? '';
+			const rootUri = this._folderRepositoryManager.repository.rootUri;
+			const fileUri = vscode.Uri.joinPath(rootUri, relPath);
+			const doc = await vscode.workspace.openTextDocument(fileUri);
+			const res = applySingleHunkPatch(doc.getText(), patch);
+			if (!res.ok) {
+				return this._replyMessage(message, res);
+			}
+			const fullRange = new vscode.Range(
+				doc.positionAt(0),
+				doc.positionAt(doc.getText().length),
+			);
+			const edit = new vscode.WorkspaceEdit();
+			edit.replace(fileUri, fullRange, res.content);
+			const applied = await vscode.workspace.applyEdit(edit);
+			if (!applied) {
+				return this._replyMessage(message, { ok: false, reason: 'VS Code rejected the workspace edit.' });
+			}
+			const pos = new vscode.Position(Math.max(0, res.startLine - 1), 0);
+			await vscode.window.showTextDocument(doc, {
+				selection: new vscode.Range(pos, pos),
+				preview: true,
+			});
+			return this._replyMessage(message, { ok: true });
+		} catch (e) {
+			return this._replyMessage(message, { ok: false, reason: formatError(e) });
 		}
 	}
 

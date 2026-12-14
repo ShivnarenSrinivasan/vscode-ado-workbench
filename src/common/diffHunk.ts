@@ -346,14 +346,26 @@ export async function parseSingleDiffAzdo(
 			}
 			break;
 		case GitChangeType.MODIFY:
+			// Probe BOTH parentCommit and headCommit: if the PR branch isn't fetched locally,
+			// parentCommit may exist while headCommit does not, which would otherwise throw
+			// "Failed to execute git" on git show instead of serving the blob from AzDO.
 			try {
 				await repository.getObjectDetails(parentCommit, removeLeadingSlash(review.filename));
+				await repository.getObjectDetails(review.headCommit, removeLeadingSlash(review.filename));
 				localObjectExists = true;
 			} catch {
 				/* noop */
 			}
 			break;
 		case GitChangeType.RENAME:
+			try {
+				await repository.getObjectDetails(parentCommit, removeLeadingSlash(review.previous_filename!));
+				await repository.getObjectDetails(review.headCommit, removeLeadingSlash(review.filename));
+				localObjectExists = true;
+			} catch {
+				/* noop */
+			}
+			break;
 		case GitChangeType.DELETE:
 			try {
 				await repository.getObjectDetails(parentCommit, removeLeadingSlash(review.previous_filename!));

@@ -17,6 +17,12 @@ import {
 } from './dashboardData';
 import { FolderRepositoryManager } from '../azdo/folderRepositoryManager';
 import { PRType } from '../azdo/interface';
+import {
+	enrichPrDiagnostics,
+	getPrDiagnostics,
+	onDidChangePrDiagnostics,
+	PrDiagnostics,
+} from '../azdo/prDiagnosticsService';
 import { enrichPullRequestsWithWorkItems, getCachedPrWorkItems } from '../azdo/prWorkItemEnrichment';
 import { PullRequestModel } from '../azdo/pullRequestModel';
 import { PullRequestOverviewPanel } from '../azdo/pullRequestOverview';
@@ -48,6 +54,7 @@ interface DashboardEntryPayload {
 	autoComplete: boolean;
 	tags: string[];
 	workItems?: LinkedWorkItemSummary[];
+	diagnostics?: PrDiagnostics;
 	reviewers: { name: string | undefined; url: string | undefined; avatarUrl: string | undefined; vote: number }[];
 }
 
@@ -101,6 +108,7 @@ function toPayload(folderManager: FolderRepositoryManager, pr: PullRequestModel)
 			.filter(l => l.active !== false && l.name)
 			.map(l => l.name!),
 		workItems: getCachedPrWorkItems(pr.url),
+		diagnostics: getPrDiagnostics(pr),
 		reviewers: (pr.item.reviewers ?? []).map(r => ({
 			name: r.displayName,
 			url: r.url,
@@ -140,6 +148,7 @@ export class PullRequestDashboardPanel extends WebviewBase {
 	// Union of every PR handed to the webview across both tabs, so a click on any row (from either
 	// tab, before or after a "load more") can resolve back to a live folderManager + PullRequestModel.
 	private _prLookup: Map<string, { folderManager: FolderRepositoryManager; pr: PullRequestModel }> = new Map();
+	private _isDisposed: boolean = false;
 
 	public static createOrShow(
 		extensionPath: string,
@@ -191,6 +200,13 @@ export class PullRequestDashboardPanel extends WebviewBase {
 		// this page until the user remembered to hit Refresh themselves.
 		this._disposables.push(onDidUpdatePR(() => void this.refreshAll()));
 		this._disposables.push(
+			onDidChangePrDiagnostics(() => {
+				if (!this._isDisposed && this._categoryEntries.size > 0) {
+					void this.postDashboardUpdate();
+				}
+			}),
+		);
+		this._disposables.push(
 			vscode.workspace.onDidChangeConfiguration(e => {
 				if (
 					e.affectsConfiguration(`${SETTINGS_NAMESPACE}.queries`) ||
@@ -211,13 +227,26 @@ export class PullRequestDashboardPanel extends WebviewBase {
 	}
 
 	protected async _onDidReceiveMessage(message: IRequestMessage<any>): Promise<any> {
+		if (message.command === 'ready') {
+			await super._onDidReceiveMessage(message);
+			// When a WebviewPanel is dragged into a floating/auxiliary window, Electron recreates
+			// the iframe and sends a fresh 'ready' handshake. Re-push cached state immediately so
+			// the recreated webview doesn't hang on "Loading...".
+			if (this._categoryEntries.size > 0) {
+				void this.postDashboardUpdate();
+				if (this._closedEntries.length > 0) {
+					void this.postClosedUpdate();
+				}
+			}
+			return;
+		}
 		const result = await super._onDidReceiveMessage(message);
 		if (result !== this.MESSAGE_UNHANDLED) {
 			return;
 		}
 		switch (message.command) {
 			case 'dashboard.refresh':
-				await this.refreshAll();
+				await this.refreshAll(true);
 				return this._replyMessage(message, {});
 			case 'dashboard.loadMore':
 				await this.loadMore(message.args.type as PRType);
@@ -237,7 +266,9 @@ export class PullRequestDashboardPanel extends WebviewBase {
 		}
 	}
 
-	private async openPullRequest(message: IRequestMessage<{ key: string }>): Promise<void> {
+	private async openPullRequest(
+		message: IRequestMessage<{ key: string; tab?: 'conversation' | 'review' | 'files' }>,
+	): Promise<void> {
 		const found = this._prLookup.get(message.args.key);
 		if (!found) {
 			return;
@@ -248,6 +279,8 @@ export class PullRequestDashboardPanel extends WebviewBase {
 			found.pr,
 			this._workItem,
 			this._userManager,
+			false,
+			message.args.tab,
 		);
 		return this._replyMessage(message, {});
 	}
@@ -270,7 +303,7 @@ export class PullRequestDashboardPanel extends WebviewBase {
 		return this._replyMessage(message, {});
 	}
 
-	private async refreshAll(): Promise<void> {
+	private async refreshAll(forceDiagnostics: boolean = false): Promise<void> {
 		this._prLookup.clear();
 		// Reset only - do not fetch. The Closed tab is lazy: it's fetched on demand when the webview
 		// requests it (dashboard.loadMoreClosed), which happens when the user actually opens that tab
@@ -286,6 +319,14 @@ export class PullRequestDashboardPanel extends WebviewBase {
 			}),
 		);
 		await this.postDashboardUpdate();
+		// Progressive background diagnostics enrichment for active PRs (fingerprint + configurable TTL).
+		const uniquePrs = new Map<string, PullRequestModel>();
+		for (const entries of this._categoryEntries.values()) {
+			for (const { pr } of entries) {
+				uniquePrs.set(pr.url, pr);
+			}
+		}
+		void enrichPrDiagnostics([...uniquePrs.values()], { force: forceDiagnostics });
 	}
 
 	private async loadMore(type: PRType): Promise<void> {
@@ -325,6 +366,9 @@ export class PullRequestDashboardPanel extends WebviewBase {
 	}
 
 	private async postDashboardUpdate(): Promise<void> {
+		if (this._isDisposed) {
+			return;
+		}
 		const categories: DashboardCategoryPayload[] = DASHBOARD_CATEGORIES.map(({ type, label }) => {
 			// Default order only: the webview re-sorts client-side per the user's chosen sort
 			// field/direction (see dashboard.tsx), so this just keeps the raw payload sane before that
@@ -353,6 +397,9 @@ export class PullRequestDashboardPanel extends WebviewBase {
 	}
 
 	private async postClosedUpdate(): Promise<void> {
+		if (this._isDisposed) {
+			return;
+		}
 		this._closedEntries.forEach(({ folderManager, pr }) => this._prLookup.set(entryKey(folderManager, pr), { folderManager, pr }));
 		await this._postMessage({
 			command: 'dashboard.closedUpdate',
@@ -381,6 +428,10 @@ export class PullRequestDashboardPanel extends WebviewBase {
 	}
 
 	dispose(): void {
+		if (this._isDisposed) {
+			return;
+		}
+		this._isDisposed = true;
 		PullRequestDashboardPanel._panel = undefined;
 		this._panel.dispose();
 		while (this._disposables.length) {

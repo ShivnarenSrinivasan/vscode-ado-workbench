@@ -5,6 +5,7 @@
 
 import path from 'path';
 import * as vscode from 'vscode';
+import { DecorationProvider } from './treeDecorationProvider';
 import { REMOTES_SETTING, ReposManagerState } from '../azdo/folderRepositoryManager';
 import { PRType } from '../azdo/interface';
 import { enrichPullRequestsWithWorkItems } from '../azdo/prWorkItemEnrichment';
@@ -24,7 +25,8 @@ import { ITelemetry } from '../common/telemetry';
 import { SETTINGS_NAMESPACE } from '../constants';
 import { fetchDashboardCategory } from './dashboardData';
 import { FileViewedDecorationProvider } from './fileViewedDecorationProvider';
-import { DecorationProvider } from './treeDecorationProvider';
+import { PrDiagnosticsDecorationProvider } from './prDiagnosticsDecorationProvider';
+import { clearPrDiagnosticsCache, enrichPrDiagnostics, onDidChangePrDiagnostics } from '../azdo/prDiagnosticsService';
 import { CategoryTreeNode, PRCategoryActionNode, PRCategoryActionType } from './treeNodes/categoryNode';
 import { DashboardPRNode } from './treeNodes/dashboardPRNode';
 import { PrGroupTreeNode, prToQueryCandidate } from './treeNodes/prGroupNode';
@@ -134,10 +136,18 @@ export class PullRequestsTreeDataProvider implements vscode.TreeDataProvider<Tre
 
 		this._disposables.push(vscode.window.registerFileDecorationProvider(DecorationProvider));
 		this._disposables.push(vscode.window.registerFileDecorationProvider(FileViewedDecorationProvider));
+		this._disposables.push(vscode.window.registerFileDecorationProvider(PrDiagnosticsDecorationProvider));
+		this._disposables.push(
+			onDidChangePrDiagnostics(() => {
+				// Re-render tree items so avatar status overlays pick up newly enriched readiness.
+				this._onDidChangeTreeData.fire();
+			}),
+		);
 		this._disposables.push(
 			vscode.commands.registerCommand('adoWorkbench.refreshList', _ => {
 				this._visibleLimit = SIDEBAR_PAGE_SIZE;
 				this._cachedEntries = undefined;
+				clearPrDiagnosticsCache();
 				this._onDidChangeTreeData.fire();
 			}),
 		);
@@ -507,6 +517,8 @@ export class PullRequestsTreeDataProvider implements vscode.TreeDataProvider<Tre
 		const filtered = customQuery ? annotated.filter(item => matchesPrQuery(item.candidate, customQuery)) : annotated;
 		const sorted = sortPrCandidates(filtered, item => item.candidate, effectiveSortBy, effectiveSortDir);
 		this._cachedEntries = { scope: this._scope, sortBy: effectiveSortBy, items: sorted };
+		// Progressive background diagnostics enrichment (bounded concurrency + fingerprint/TTL cache).
+		void enrichPrDiagnostics(sorted.slice(0, this._visibleLimit).map(item => item.pr));
 		return { needLogin: false, items: sorted };
 	}
 

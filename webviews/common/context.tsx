@@ -50,6 +50,14 @@ export class PRContext {
 	public openReviewFile = (path: string, line?: number): Promise<{ ok: boolean }> =>
 		this.postMessage({ command: 'pr.open-review-file', args: { path, line } });
 
+	public navigateReference = (args: {
+		kind: 'file' | 'symbol';
+		target: string;
+		line?: number;
+		contextPath?: string;
+	}): Promise<{ ok: boolean; reason?: string }> =>
+		this.postMessage({ command: 'pr.navigate-reference', args });
+
 	public applyReviewPatch = (path: string, patch: string): Promise<{ ok: boolean; reason?: string }> =>
 		this.postMessage({ command: 'pr.apply-review-patch', args: { path, patch } });
 

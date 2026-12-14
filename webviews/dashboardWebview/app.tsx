@@ -7,8 +7,9 @@ import * as React from 'react';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Dashboard } from './dashboard';
+import type { PrDiagnostics } from '../../src/azdo/prDiagnosticsService';
 import { LinkedWorkItemSummary, PrQueryFilter } from '../../src/common/prQuery';
-import { getMessageHandler, MessageHandler } from '../common/message';
+import { getMessageHandler, MessageHandler, vscode as vscodeApi } from '../common/message';
 
 export interface DashboardEntry {
 	key: string;
@@ -28,6 +29,7 @@ export interface DashboardEntry {
 	autoComplete: boolean;
 	tags: string[];
 	workItems?: LinkedWorkItemSummary[];
+	diagnostics?: PrDiagnostics;
 	reviewers: { name?: string; url?: string; avatarUrl?: string; vote: number }[];
 }
 
@@ -50,29 +52,62 @@ export function main() {
 	}
 }
 
+interface PersistedDashboardState {
+	categories?: DashboardCategory[];
+	queries?: PrQueryFilter[];
+	closed?: ClosedState;
+}
+
+function readPersistedState(): PersistedDashboardState {
+	try {
+		return (vscodeApi.getState?.() as PersistedDashboardState | undefined) ?? {};
+	} catch {
+		return {};
+	}
+}
+
+function writePersistedState(patch: Partial<PersistedDashboardState>): void {
+	try {
+		const prev = readPersistedState();
+		vscodeApi.setState?.({ ...prev, ...patch });
+	} catch {
+		/* noop */
+	}
+}
+
 function Root() {
-	const [categories, setCategories] = useState<DashboardCategory[] | undefined>(undefined);
-	const [queries, setQueries] = useState<PrQueryFilter[]>([]);
+	const initial = readPersistedState();
+	const [categories, setCategories] = useState<DashboardCategory[] | undefined>(initial.categories);
+	const [queries, setQueries] = useState<PrQueryFilter[]>(initial.queries ?? []);
 	const [workItemsLoading, setWorkItemsLoading] = useState(false);
 	// undefined = never requested yet. The Closed tab only starts fetching once the user actually
 	// clicks it (see the tab-switch effect in dashboard.tsx) - opening the dashboard, or hitting
 	// Refresh, must not by itself trigger a closed-PR fetch.
-	const [closed, setClosed] = useState<ClosedState | undefined>(undefined);
+	const [closed, setClosed] = useState<ClosedState | undefined>(initial.closed);
 	const [handler] = useState<MessageHandler>(() =>
 		getMessageHandler(message => {
 			if (message?.command === 'dashboard.update') {
 				setCategories(message.categories);
-				if (Array.isArray(message.queries)) {
-					setQueries(message.queries);
+				const nextQueries = Array.isArray(message.queries) ? message.queries : undefined;
+				if (nextQueries) {
+					setQueries(nextQueries);
 				}
+				writePersistedState({
+					categories: message.categories,
+					...(nextQueries && { queries: nextQueries }),
+				});
 			} else if (message?.command === 'dashboard.closedUpdate') {
-				setClosed({ entries: message.entries, hasMore: message.hasMore });
+				const nextClosed = { entries: message.entries, hasMore: message.hasMore };
+				setClosed(nextClosed);
+				writePersistedState({ closed: nextClosed });
 			}
 		}),
 	);
 
 	useEffect(() => {
-		handler.postMessage({ command: 'ready' });
+		void handler.postMessage({ command: 'ready' }).catch(() => {
+			/* noop */
+		});
 	}, [handler]);
 
 	if (!categories) {
@@ -105,7 +140,9 @@ function Root() {
 			}}
 			onLoadMore={(type: number) => handler.postMessage({ command: 'dashboard.loadMore', args: { type } })}
 			onLoadMoreClosed={() => handler.postMessage({ command: 'dashboard.loadMoreClosed' })}
-			onOpenPullRequest={(key: string) => handler.postMessage({ command: 'dashboard.openPullRequest', args: { key } })}
+			onOpenPullRequest={(key: string, tab?: 'conversation' | 'review' | 'files') =>
+				handler.postMessage({ command: 'dashboard.openPullRequest', args: { key, tab } })
+			}
 			onCopyLink={(key: string) => handler.postMessage({ command: 'dashboard.copyLink', args: { key } })}
 		/>
 	);

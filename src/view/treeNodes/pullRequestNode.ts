@@ -10,9 +10,15 @@ import { DirectoryTreeNode } from './directoryTreeNode';
 import { GitFileChangeNode, InMemFileChangeNode, RemoteFileChangeNode } from './fileChangeNode';
 import { buildPullRequestTooltip } from './prTooltip';
 import { TreeNode, TreeNodeParent } from './treeNode';
-import { fetchAvatarAsDataUri, generateInitialsAvatarDataUri, getCachedAvatar } from '../../azdo/avatarCache';
+import {
+	composeAvatarWithStatusBadge,
+	fetchAvatarAsDataUri,
+	generateInitialsAvatarDataUri,
+	getCachedAvatar,
+} from '../../azdo/avatarCache';
 import { FolderRepositoryManager } from '../../azdo/folderRepositoryManager';
 import { CommentPermissions, CommentWithPermissions, IFileChangeNode } from '../../azdo/interface';
+import { formatDiagnosticsSummaryLine, getPrDiagnostics, PrReadiness } from '../../azdo/prDiagnosticsService';
 import { PullRequestModel } from '../../azdo/pullRequestModel';
 import { getPositionFromThread, removeLeadingSlash } from '../../azdo/utils';
 import { mapThreadsToBase, mapThreadsToModified } from '../../common/commentingRanges';
@@ -23,6 +29,7 @@ import { fromPRUri, toPRUriAzdo } from '../../common/uri';
 import { formatError } from '../../common/utils';
 import { SETTINGS_NAMESPACE } from '../../constants';
 import { getInMemPRContentProvider, provideDocumentContentForChangeModel } from '../inMemPRContentProvider';
+import { PrDiagnosticsDecorationProvider } from '../prDiagnosticsDecorationProvider';
 import { PullRequestCommentingRangeProvider } from '../pullRequestCommentingRangeProvider';
 
 /**
@@ -294,9 +301,19 @@ export class PRNode extends TreeNode {
 		return buildPullRequestTooltip(this.pullRequestModel, repoLabel, currentBranchIsForThisPR);
 	}
 
-	private getAuthorIconPath(): vscode.Uri | vscode.ThemeIcon {
+	private getStatusThemeIcon(readiness: PrReadiness): vscode.ThemeIcon {
+		if (readiness === 'fail') {
+			return new vscode.ThemeIcon('error', new vscode.ThemeColor('testing.iconFailed'));
+		}
+		if (readiness === 'warn') {
+			return new vscode.ThemeIcon('question', new vscode.ThemeColor('editorWarning.foreground'));
+		}
+		return new vscode.ThemeIcon('pass', new vscode.ThemeColor('testing.iconPassed'));
+	}
+
+	private getAuthorIconPath(readiness: PrReadiness): vscode.Uri | vscode.ThemeIcon {
 		if (!vscode.workspace.getConfiguration(SETTINGS_NAMESPACE).get<boolean>('showAvatars', true)) {
-			return new vscode.ThemeIcon('git-pull-request');
+			return this.getStatusThemeIcon(readiness);
 		}
 		const authorName =
 			this.pullRequestModel.item.createdBy?.displayName || this.pullRequestModel.item.createdBy?.uniqueName;
@@ -310,10 +327,32 @@ export class PRNode extends TreeNode {
 				}
 			});
 		}
-		if (cachedAvatar) {
-			return vscode.Uri.parse(cachedAvatar);
+		const baseAvatar = cachedAvatar ?? generateInitialsAvatarDataUri(authorName);
+		return vscode.Uri.parse(composeAvatarWithStatusBadge(baseAvatar, readiness));
+	}
+
+	private buildTooltipWithDiagnostics(
+		showHoverCards: boolean,
+		diag: ReturnType<typeof getPrDiagnostics>,
+	): vscode.MarkdownString | undefined {
+		if (!showHoverCards) {
+			return undefined;
 		}
-		return vscode.Uri.parse(generateInitialsAvatarDataUri(authorName));
+		const base = this.getCachedTooltip();
+		if (!diag.enriched) {
+			return base;
+		}
+		const diagSummary = formatDiagnosticsSummaryLine(diag);
+		if (!diagSummary) {
+			return base;
+		}
+		if (base instanceof vscode.MarkdownString) {
+			const combined = new vscode.MarkdownString(`${base.value}\n\n${diagSummary}`);
+			combined.isTrusted = base.isTrusted;
+			combined.supportThemeIcons = base.supportThemeIcons;
+			return combined;
+		}
+		return new vscode.MarkdownString(diagSummary);
 	}
 
 	getTreeItem(): vscode.TreeItem {
@@ -345,14 +384,18 @@ export class PRNode extends TreeNode {
 		const authorSuffix = authorName ? ` • ${authorName}` : '';
 		const description = `#${formattedPRNumber}${authorSuffix}${blockerSuffix}${autoCompleteSuffix}`;
 
-		const iconPath = this.getAuthorIconPath();
+		const diag = getPrDiagnostics(this.pullRequestModel);
+		const iconPath = this.getAuthorIconPath(diag.readiness);
+		const resourceUri = PrDiagnosticsDecorationProvider.track(this.pullRequestModel);
 
 		const showHoverCards = vscode.workspace.getConfiguration(SETTINGS_NAMESPACE).get<boolean>('showHoverCards', true);
+		const tooltip = this.buildTooltipWithDiagnostics(showHoverCards, diag);
 
 		return {
 			label,
 			id: `${this.parent instanceof TreeNode ? this.parent.label : ''}${html_url}`, // unique id stable across checkout status
-			tooltip: showHoverCards ? this.getCachedTooltip() : undefined,
+			resourceUri,
+			tooltip,
 			description,
 			collapsibleState: vscode.TreeItemCollapsibleState.Collapsed,
 			contextValue:

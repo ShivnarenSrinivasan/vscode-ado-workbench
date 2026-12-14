@@ -71,6 +71,8 @@ function filterAndSortEntries(
 	return sortPrCandidates(filtered, toCandidate, field, direction);
 }
 
+type OverviewTab = 'conversation' | 'review' | 'files';
+
 interface DashboardProps {
 	categories: DashboardCategory[];
 	closed: ClosedState | undefined;
@@ -80,9 +82,92 @@ interface DashboardProps {
 	onEnrichWorkItems: () => void;
 	onLoadMore: (type: number) => void;
 	onLoadMoreClosed: () => void;
-	onOpenPullRequest: (key: string) => void;
+	onOpenPullRequest: (key: string, tab?: OverviewTab) => void;
 	onCopyLink: (key: string) => void;
 }
+
+function entryNeedsAttention(entry: DashboardEntry): boolean {
+	if (entry.blocker) {
+		return true;
+	}
+	const diag = entry.diagnostics;
+	if (!diag) {
+		return false;
+	}
+	return (
+		diag.readiness === 'fail' ||
+		diag.unresolvedComments > 0 ||
+		diag.newPush ||
+		diag.newComments > 0 ||
+		diag.review?.verdict === 'blockers' ||
+		diag.review?.verdict === 'warnings'
+	);
+}
+
+function buildUnifiedActiveCategory(
+	categories: readonly DashboardCategory[],
+	scopeType: number | 'all',
+	needsAttentionOnly: boolean,
+): DashboardCategory {
+	const sourceCategories = scopeType === 'all' ? categories : categories.filter(c => c.type === scopeType);
+	const deduped = new Map<string, DashboardEntry>();
+	for (const c of sourceCategories) {
+		for (const e of c.entries) {
+			if (!deduped.has(e.key)) {
+				deduped.set(e.key, e);
+			}
+		}
+	}
+	const unifiedEntries = [...deduped.values()].filter(e => !needsAttentionOnly || entryNeedsAttention(e));
+	const loadMoreCategory = sourceCategories.find(c => c.hasMore);
+	const unifiedLabel =
+		scopeType === 'all' ? 'Active Pull Requests' : sourceCategories[0]?.label ?? 'Active Pull Requests';
+	return {
+		type: loadMoreCategory?.type ?? sourceCategories[0]?.type ?? 0,
+		label: unifiedLabel,
+		entries: unifiedEntries,
+		hasMore: Boolean(loadMoreCategory),
+	};
+}
+
+function ScopeFilterBar({
+	categories,
+	scopeType,
+	onSelectScope,
+}: Readonly<{
+	categories: readonly DashboardCategory[];
+	scopeType: number | 'all';
+	onSelectScope: (next: number | 'all') => void;
+}>) {
+	return (
+		<span className="dashboard-scope-group" role="group" aria-label="PR scope">
+			<button
+				type="button"
+				className={`dashboard-attention-chip${scopeType === 'all' ? ' active' : ''}`}
+				aria-pressed={scopeType === 'all'}
+				onClick={() => onSelectScope('all')}
+			>
+				All active
+			</button>
+			{categories
+				.filter(c => c.label !== 'All Active')
+				.map(c => (
+					<button
+						key={c.type}
+						type="button"
+						className={`dashboard-attention-chip${scopeType === c.type ? ' active' : ''}`}
+						aria-pressed={scopeType === c.type}
+						onClick={() => onSelectScope(scopeType === c.type ? 'all' : c.type)}
+					>
+						{c.label} ({c.entries.length})
+					</button>
+				))}
+		</span>
+	);
+}
+
+// TODO(pr-importance): Add importance/severity sort & filter support here once PR-level importance
+// metadata tags are defined on PrDiagnostics.importance.
 
 export function Dashboard({
 	categories,
@@ -105,6 +190,8 @@ export function Dashboard({
 	const [tagFilter, setTagFilter] = useState<string[]>([]);
 	const [voteFilter, setVoteFilter] = useState<string[]>([]);
 	const [draftFilter, setDraftFilter] = useState<'all' | 'ready' | 'draft'>('all');
+	const [scopeType, setScopeType] = useState<number | 'all'>('all');
+	const [needsAttentionOnly, setNeedsAttentionOnly] = useState(false);
 	const [wiTypeFilter, setWiTypeFilter] = useState<string[]>([]);
 	const [wiPriorityFilter, setWiPriorityFilter] = useState<string[]>([]);
 	const [wiTagFilter, setWiTagFilter] = useState<string[]>([]);
@@ -363,6 +450,19 @@ export function Dashboard({
 					<option value="ready">Ready only</option>
 					<option value="draft">Drafts only</option>
 				</select>
+				<ScopeFilterBar categories={categories} scopeType={scopeType} onSelectScope={setScopeType} />
+				<button
+					type="button"
+					className={`dashboard-attention-chip${needsAttentionOnly ? ' active' : ''}`}
+					aria-pressed={needsAttentionOnly}
+					title="Show only PRs with failed checks, blockers, review warnings, unresolved comments, or new activity"
+					onClick={() => {
+						setNeedsAttentionOnly(prev => !prev);
+						setActivePreset(undefined);
+					}}
+				>
+					Needs attention
+				</button>
 				{hasWorkItemsLoaded ? (
 					<>
 						<MultiSelectDropdown
@@ -429,24 +529,21 @@ export function Dashboard({
 					Completed &amp; Abandoned
 				</button>
 			</div>
-			{/* Both tabs stay mounted (toggled via .hidden) rather than conditionally rendered, so
-			    switching tabs doesn't remount ClosedSection and re-trigger its initial page fetch. */}
+			{/* Unified, deduplicated Active PR list (no duplicated Waiting/Created/All sections). */}
 			<div className={tab === 'open' ? '' : 'hidden'}>
 				{total === 0 ? (
 					<div className="dashboard-empty">No pull requests found across the repos in this workspace.</div>
 				) : (
-					categories.map(category => (
-						<CategorySection
-							key={category.type}
-							category={category}
-							filter={activeFilter}
-							sortField={sortField}
-							sortDirection={sortDirection}
-							onLoadMore={onLoadMore}
-							onOpenPullRequest={onOpenPullRequest}
-							onCopyLink={onCopyLink}
-						/>
-					))
+					<CategorySection
+						key={String(scopeType)}
+						category={buildUnifiedActiveCategory(categories, scopeType, needsAttentionOnly)}
+						filter={activeFilter}
+						sortField={sortField}
+						sortDirection={sortDirection}
+						onLoadMore={onLoadMore}
+						onOpenPullRequest={onOpenPullRequest}
+						onCopyLink={onCopyLink}
+					/>
 				)}
 			</div>
 			<div className={tab === 'closed' ? '' : 'hidden'}>
@@ -478,7 +575,7 @@ function CategorySection({
 	sortField: PrSortBy;
 	sortDirection: PrSortDirection;
 	onLoadMore: (type: number) => void;
-	onOpenPullRequest: (key: string) => void;
+	onOpenPullRequest: (key: string, tab?: OverviewTab) => void;
 	onCopyLink: (key: string) => void;
 }>) {
 	const [page, setPage] = useState(1);
@@ -653,6 +750,104 @@ function ClosedSection({
 	);
 }
 
+function formatChecksPill(checks: NonNullable<DashboardEntry['diagnostics']>['checks']): { cls: string; text: string } | undefined {
+	if (checks.total <= 0) {
+		return undefined;
+	}
+	if (checks.failed > 0) {
+		return { cls: 'diag-fail', text: `✗ ${checks.failed} failed` };
+	}
+	if (checks.pending > 0) {
+		return { cls: 'diag-warn', text: `⏳ ${checks.passed}/${checks.total}` };
+	}
+	return { cls: 'diag-ok', text: `✓ ${checks.passed}/${checks.total}` };
+}
+
+function formatReviewPill(review: NonNullable<DashboardEntry['diagnostics']>['review']): { cls: string; label: string } | undefined {
+	if (!review) {
+		return undefined;
+	}
+	if (review.verdict === 'blockers' || review.verdict === 'error') {
+		return {
+			cls: 'diag-fail',
+			label: review.openIssues > 0 ? `Review: Blockers (${review.openIssues})` : 'Review: Blockers',
+		};
+	}
+	if (review.verdict === 'warnings') {
+		return {
+			cls: 'diag-warn',
+			label: review.openIssues > 0 ? `Review: Warnings (${review.openIssues})` : 'Review: Warnings',
+		};
+	}
+	return { cls: 'diag-ok', label: 'Review: Clean' };
+}
+
+function RowDiagnosticPills({
+	entry,
+	onOpenCodeReview,
+}: Readonly<{
+	entry: DashboardEntry;
+	onOpenCodeReview: () => void;
+}>) {
+	const diag = entry.diagnostics;
+	if (!diag?.enriched) {
+		return null;
+	}
+	const checksInfo = formatChecksPill(diag.checks);
+	const reviewInfo = formatReviewPill(diag.review);
+	const { unresolvedComments, totalComments, newPush, newComments } = diag;
+	if (!checksInfo && !reviewInfo && !newPush && totalComments <= 0 && newComments <= 0) {
+		return null;
+	}
+	return (
+		<>
+			{newPush ? (
+				<span className="dashboard-diag-pill diag-activity" title="New commits pushed since last viewed or reviewed">
+					↑ New push
+				</span>
+			) : null}
+			{newComments > 0 ? (
+				<span className="dashboard-diag-pill diag-activity" title={`${newComments} new comment thread(s) since last viewed`}>
+					+{newComments} new
+				</span>
+			) : null}
+			{checksInfo ? (
+				<span
+					className={`dashboard-diag-pill ${checksInfo.cls}`}
+					title={`Checks: ${diag.checks.passed} passed, ${diag.checks.pending} pending, ${diag.checks.failed} failed`}
+				>
+					{checksInfo.text}
+				</span>
+			) : null}
+			{totalComments > 0 ? (
+				<span
+					className={`dashboard-diag-pill ${unresolvedComments > 0 ? 'diag-warn' : 'diag-ok'}`}
+					title={
+						unresolvedComments > 0
+							? `${unresolvedComments} unresolved of ${totalComments} thread(s)`
+							: `All ${totalComments} thread(s) resolved`
+					}
+				>
+					{unresolvedComments > 0 ? `💬 ${unresolvedComments} open` : `✓ ${totalComments}/${totalComments} resolved`}
+				</span>
+			) : null}
+			{reviewInfo ? (
+				<button
+					type="button"
+					className={`dashboard-diag-pill dashboard-diag-btn ${reviewInfo.cls}`}
+					title="Open pull request directly on the Code review tab"
+					onClick={e => {
+						e.stopPropagation();
+						onOpenCodeReview();
+					}}
+				>
+					{reviewInfo.label}
+				</button>
+			) : null}
+		</>
+	);
+}
+
 function PullRequestRow({
 	entry,
 	sortField,
@@ -661,7 +856,7 @@ function PullRequestRow({
 }: Readonly<{
 	entry: DashboardEntry;
 	sortField: PrSortBy;
-	onOpenPullRequest: (key: string) => void;
+	onOpenPullRequest: (key: string, tab?: OverviewTab) => void;
 	onCopyLink: (key: string) => void;
 }>) {
 	const status = getStatus((entry.state ?? PullRequestStatus.NotSet) as PullRequestStatus, entry.isDraft);
@@ -718,6 +913,7 @@ function PullRequestRow({
 					) : null}
 					{entry.autoComplete ? <span className="auto-complete-badge">auto-complete</span> : null}
 					{entry.blocker ? <span className="blocker-badge">{entry.blocker}</span> : null}
+					<RowDiagnosticPills entry={entry} onOpenCodeReview={() => onOpenPullRequest(entry.key, 'review')} />
 					{(entry.tags ?? []).map(tag => (
 						<span key={tag} className="dashboard-tag-chip">
 							{tag}

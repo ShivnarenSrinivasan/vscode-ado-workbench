@@ -89,6 +89,9 @@ export class WebviewBase {
 	protected async _onDidReceiveMessage(message: IRequestMessage<any>): Promise<any> {
 		if (message.command === 'ready') {
 			this._onIsReady.fire();
+			if (message.req) {
+				await this._replyMessage(message, {});
+			}
 			return;
 		}
 		return this.MESSAGE_UNHANDLED;
@@ -99,9 +102,13 @@ export class WebviewBase {
 		// isn't ready for any of the messages we post.
 		await this._waitForReady;
 		await resolveAvatarsDeep(message);
-		this._webview?.postMessage({
-			res: message,
-		});
+		try {
+			await this._webview?.postMessage({
+				res: message,
+			});
+		} catch {
+			// Ignore posts racing with webview disposal or floating-window recreation.
+		}
 	}
 
 	protected async _replyMessage(originalMessage: IRequestMessage<any>, message: any) {

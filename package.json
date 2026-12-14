@@ -11,7 +11,7 @@
 		"url": "https://github.com/ShivnarenSrinivasan/vscode-ado-workbench/issues"
 	},
 	"enableProposedApi": false,
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"packageManager": "pnpm@10.3.0",
 	"pnpm": {
 		"onlyBuiltDependencies": [
@@ -121,6 +121,17 @@
 						"type": "boolean",
 						"default": true,
 						"description": "Show authenticated author avatars on pull request rows in the sidebar trees."
+					},
+					"adoWorkbench.diagnostics.enabled": {
+						"type": "boolean",
+						"default": true,
+						"description": "Progressively fetch per-PR diagnostics (unresolved comment count, policy/build checks, and structured code-review verdict) for active PRs in the sidebar and Pull Request Dashboard."
+					},
+					"adoWorkbench.diagnostics.cacheTtlMinutes": {
+						"type": "number",
+						"default": 5,
+						"minimum": 0,
+						"description": "Minutes to cache per-PR diagnostics before re-fetching when a PR's commit SHA, merge status, and reviewer votes have not changed. Set to 0 to refresh only on PR changes, opening a PR, or manual Refresh."
 					},
 					"adoWorkbench.showHoverCards": {
 						"type": "boolean",

@@ -418,6 +418,68 @@
 	color: var(--azdo-danger);
 }
 
+.dashboard-attention-chip {
+	background: transparent;
+	border: 1px solid var(--vscode-panel-border);
+	border-radius: 999px;
+	color: var(--vscode-foreground);
+	padding: 2px 10px;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.dashboard-attention-chip.active {
+	border-color: var(--vscode-editorWarning-foreground, #cca700);
+	color: var(--vscode-editorWarning-foreground, #cca700);
+	font-weight: 600;
+}
+
+.dashboard-diag-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 0 6px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 600;
+	border: 1px solid var(--vscode-panel-border);
+}
+
+.dashboard-diag-pill.diag-ok {
+	border-color: var(--vscode-testing-iconPassed, #73c991);
+	color: var(--vscode-testing-iconPassed, #73c991);
+}
+
+.dashboard-diag-pill.diag-warn {
+	border-color: var(--vscode-editorWarning-foreground, #cca700);
+	color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.dashboard-diag-pill.diag-fail {
+	border-color: var(--vscode-testing-iconFailed, #f14c4c);
+	color: var(--vscode-testing-iconFailed, #f14c4c);
+}
+
+.dashboard-diag-pill.diag-activity {
+	border-color: var(--vscode-textLink-foreground, #3794ff);
+	color: var(--vscode-textLink-foreground, #3794ff);
+}
+
+.dashboard-scope-group {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+
+.dashboard-diag-btn {
+	background: transparent;
+	cursor: pointer;
+}
+
+.dashboard-diag-btn:hover {
+	background: var(--vscode-list-hoverBackground);
+}
+
 .dashboard-row-reviewers {
 	display: flex;
 	flex-shrink: 0;

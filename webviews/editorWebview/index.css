@@ -18,11 +18,32 @@
 #main {
 	grid-column: 1;
 	grid-row: 2;
+	min-width: 0;
+}
+
+#main.full-width {
+	grid-column: 1 / -1;
 }
 
 #sidebar {
 	grid-column: 2;
 	grid-row: 2;
+	min-width: 0;
+}
+
+@media (max-width: 820px) {
+	#app {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	#title,
+	#main,
+	#sidebar {
+		grid-column: 1;
+	}
+	#sidebar {
+		grid-row: 3;
+		margin-top: var(--azdo-space-4);
+	}
 }
 
 /* UX-01: "Your review" card + UX-02: outcome summary card. Same card treatment (surface, subtle
@@ -1622,16 +1643,354 @@ code {
 
 .changed-file-row {
 	display: flex;
-	align-items: center;
-	gap: var(--azdo-space-2);
+	flex-direction: column;
+	gap: 3px;
 	width: 100%;
-	padding: var(--azdo-space-1) var(--azdo-space-3);
+	padding: var(--azdo-space-2) var(--azdo-space-3);
 	background: none;
 	border: none;
 	border-top: 1px solid var(--vscode-panel-border);
 	color: var(--vscode-foreground);
 	cursor: pointer;
 	text-align: left;
+}
+
+.changed-file-top {
+	display: flex;
+	align-items: center;
+	gap: var(--azdo-space-2);
+	width: 100%;
+	min-width: 0;
+}
+
+.changed-file-desc {
+	padding-left: calc(1.2em + var(--azdo-space-2));
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.changed-file-details {
+	margin: 4px 0 0;
+	padding-left: 16px;
+	font-size: 11.5px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.changed-file-details li {
+	margin: 1px 0;
+}
+
+.cf-walkthrough-banner {
+	border-top: 1px solid var(--vscode-panel-border);
+	padding: var(--azdo-space-2) var(--azdo-space-3);
+	background: var(--vscode-editorWidget-background, transparent);
+	font-size: 12.5px;
+}
+
+.cf-walkthrough-banner summary {
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.cf-walkthrough-summary {
+	margin: 6px 0;
+}
+
+.cf-walkthrough-highlights {
+	margin: 4px 0 2px;
+	padding-left: 18px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+
+.cf-sort-group {
+	display: inline-flex;
+	border: 1px solid var(--vscode-panel-border);
+	border-radius: 4px;
+	overflow: hidden;
+}
+
+.cf-sort-btn {
+	background: transparent;
+	border: none;
+	color: var(--vscode-descriptionForeground);
+	font-size: 11px;
+	padding: 2px 7px;
+	cursor: pointer;
+}
+
+.cf-sort-btn.active {
+	background: var(--vscode-list-activeSelectionBackground);
+	color: var(--vscode-list-activeSelectionForeground);
+	font-weight: 600;
+}
+
+.cf-crit-pill,
+.cf-issue-pill {
+	flex: 0 0 auto;
+	font-size: 10px;
+	font-weight: 600;
+	padding: 1px 6px;
+	border-radius: 999px;
+	border: 1px solid var(--vscode-panel-border);
+}
+
+.cf-issue-pill.has-blocker {
+	border-color: var(--vscode-testing-iconFailed, #f14c4c);
+	color: var(--vscode-testing-iconFailed, #f14c4c);
+}
+
+.cf-issue-pill.has-warning {
+	border-color: var(--vscode-editorWarning-foreground, #cca700);
+	color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.rc-walkthrough-link-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--azdo-space-2);
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+/* Tree view folder rows, filter bar, mechanical groups & reviewer guide */
+.cf-filter-bar {
+	display: flex;
+	align-items: center;
+	gap: var(--azdo-space-2);
+	padding: var(--azdo-space-2) var(--azdo-space-3);
+	border-top: 1px solid var(--vscode-panel-border);
+	background: var(--vscode-sideBarSectionHeader-background, transparent);
+	flex-wrap: wrap;
+}
+
+.cf-filter-input {
+	flex: 1 1 180px;
+	min-width: 140px;
+	padding: 3px 8px;
+	font-size: 12px;
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground);
+	border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+	border-radius: 3px;
+}
+
+.cf-folder-row {
+	display: flex;
+	align-items: center;
+	gap: var(--azdo-space-2);
+	width: 100%;
+	padding: 6px var(--azdo-space-3);
+	background: var(--vscode-sideBarSectionHeader-background, transparent);
+	border: none;
+	border-top: 1px solid var(--vscode-panel-border);
+	color: var(--vscode-foreground);
+	cursor: pointer;
+	text-align: left;
+	font-size: 12.5px;
+}
+
+.cf-folder-row:hover {
+	background: var(--vscode-list-hoverBackground);
+}
+
+.cf-folder-chevron {
+	width: 1em;
+	flex: 0 0 auto;
+	color: var(--vscode-descriptionForeground);
+}
+
+.cf-folder-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-weight: 600;
+	font-family: var(--vscode-editor-font-family);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cf-folder-count {
+	flex: 0 0 auto;
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.cf-group-card {
+	border-top: 1px solid var(--vscode-panel-border);
+	background: var(--vscode-editorWidget-background, transparent);
+}
+
+.cf-group-summary {
+	display: flex;
+	align-items: center;
+	gap: var(--azdo-space-2);
+	padding: 6px var(--azdo-space-3);
+	cursor: pointer;
+	font-size: 12.5px;
+}
+
+.cf-group-title {
+	font-weight: 600;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.cf-group-kind {
+	font-size: 10.5px;
+	padding: 1px 6px;
+	border-radius: 3px;
+	border: 1px solid var(--vscode-panel-border);
+	color: var(--vscode-descriptionForeground);
+}
+
+.cf-group-body {
+	padding: 4px var(--azdo-space-3) var(--azdo-space-2);
+	font-size: 12px;
+}
+
+.cf-group-files {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 10px;
+	margin-top: 4px;
+}
+
+.cf-reviewer-guide {
+	margin-top: 6px;
+	padding: 6px 10px;
+	border-left: 3px solid var(--vscode-textLink-foreground);
+	background: var(--vscode-textBlockQuote-background);
+	font-size: 12px;
+}
+
+.nav-ref-btn {
+	display: inline;
+	background: transparent;
+	border: none;
+	padding: 0;
+	margin: 0;
+	font: inherit;
+	color: var(--vscode-textLink-foreground);
+	cursor: pointer;
+	text-decoration: none;
+}
+
+.nav-ref-btn:hover,
+.nav-ref-btn:focus {
+	text-decoration: underline;
+	color: var(--vscode-textLink-activeForeground);
+}
+
+.nav-ref-btn.is-code code {
+	color: var(--vscode-textLink-foreground);
+}
+
+/* Grouped Code Review timeline cards (GitHub-style nested review comments) */
+.rc-timeline-review-card {
+	border: 1px solid var(--vscode-panel-border);
+	border-radius: 6px;
+	margin: var(--azdo-space-3) 0;
+	background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+	overflow: hidden;
+}
+
+.rc-timeline-review-card.is-superseded {
+	opacity: 0.88;
+}
+
+.rc-timeline-review-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--azdo-space-2);
+	padding: var(--azdo-space-2) var(--azdo-space-3);
+	background: var(--vscode-sideBarSectionHeader-background, transparent);
+	flex-wrap: wrap;
+}
+
+.rc-timeline-review-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	background: transparent;
+	border: none;
+	padding: 0;
+	color: var(--vscode-foreground);
+	cursor: pointer;
+	font-size: 12.5px;
+	flex-wrap: wrap;
+	text-align: left;
+}
+
+.rc-timeline-review-body {
+	padding: var(--azdo-space-3);
+	border-top: 1px solid var(--vscode-panel-border);
+}
+
+.rc-nested-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-top: var(--azdo-space-3);
+}
+
+.rc-nested-thread {
+	border: 1px solid var(--vscode-panel-border);
+	border-radius: 5px;
+	background: var(--vscode-editor-background);
+	overflow: hidden;
+}
+
+.rc-nested-row {
+	display: flex;
+	align-items: center;
+	gap: var(--azdo-space-2);
+	padding: 6px 10px;
+	font-size: 12px;
+	flex-wrap: wrap;
+}
+
+.rc-nested-file {
+	flex: 0 1 auto;
+	font-family: var(--vscode-editor-font-family);
+}
+
+.rc-nested-title {
+	flex: 1 1 160px;
+	min-width: 0;
+	color: var(--vscode-descriptionForeground);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rc-nested-show-btn {
+	flex: 0 0 auto;
+	background: var(--vscode-button-secondaryBackground, transparent);
+	color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+	border: 1px solid var(--vscode-panel-border);
+	border-radius: 4px;
+	padding: 2px 9px;
+	font-size: 11.5px;
+	cursor: pointer;
+}
+
+.rc-nested-show-btn:hover {
+	background: var(--vscode-list-hoverBackground);
+}
+
+.rc-nested-expanded {
+	border-top: 1px solid var(--vscode-panel-border);
+	padding: var(--azdo-space-2);
+}
+
+.rc-timeline-review-foot {
+	margin-top: var(--azdo-space-2);
+	font-size: 11.5px;
 }
 
 .changed-file-row:hover,
@@ -1683,4 +2042,472 @@ code {
 
 .file-stats .deletions {
 	color: var(--vscode-gitDecoration-deletedResourceForeground, #ad0707);
+}
+
+/* Structured Code Review Summary Card */
+.review-summary-card {
+	margin: var(--azdo-space-4) 0;
+	border: 1px solid var(--vscode-panel-border);
+	border-radius: 6px;
+	background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+	overflow: hidden;
+}
+
+.rc-header {
+	padding: var(--azdo-space-3) var(--azdo-space-4);
+	border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.rc-top-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--azdo-space-2);
+	flex-wrap: wrap;
+	margin-bottom: var(--azdo-space-2);
+}
+
+.rc-verdict-title {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--azdo-space-2);
+	font-size: 14px;
+	font-weight: 700;
+}
+
+.rc-dot {
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	display: inline-block;
+}
+.rc-dot.dot-blockers,
+.rc-dot.dot-error {
+	background: var(--vscode-testing-iconFailed, #f14c4c);
+}
+.rc-dot.dot-warnings {
+	background: var(--vscode-editorWarning-foreground, #cca700);
+}
+.rc-dot.dot-clean {
+	background: var(--vscode-testing-iconPassed, #73c991);
+}
+
+.rc-round-switcher {
+	display: inline-flex;
+	gap: 4px;
+	padding: 2px;
+	border: 1px solid var(--vscode-panel-border);
+	border-radius: 4px;
+}
+
+.rc-round-btn {
+	background: transparent;
+	border: none;
+	color: var(--vscode-descriptionForeground);
+	font-family: var(--vscode-editor-font-family);
+	font-size: 11px;
+	padding: 2px 6px;
+	border-radius: 3px;
+	cursor: pointer;
+}
+
+.rc-round-btn.active {
+	background: var(--vscode-list-activeSelectionBackground);
+	color: var(--vscode-list-activeSelectionForeground);
+	font-weight: 600;
+}
+
+.rc-substrip {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: var(--azdo-space-2);
+}
+
+.rc-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 7px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 600;
+	border: 1px solid var(--vscode-panel-border);
+}
+
+.rc-pill.pill-blockers,
+.rc-pill.pill-blocker,
+.rc-pill.pill-rule-failed,
+.rc-pill.pill-spec-missing {
+	border-color: var(--vscode-testing-iconFailed, #f14c4c);
+	color: var(--vscode-testing-iconFailed, #f14c4c);
+}
+
+.rc-pill.pill-warnings,
+.rc-pill.pill-warning,
+.rc-pill.pill-rule-unverified,
+.rc-pill.pill-spec-partial,
+.rc-pill.pill-spec-unverified,
+.rc-pill.pill-status-recurring {
+	border-color: var(--vscode-editorWarning-foreground, #cca700);
+	color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.rc-pill.pill-clean,
+.rc-pill.pill-rule-verified,
+.rc-pill.pill-spec-met,
+.rc-pill.pill-status-new {
+	border-color: var(--vscode-testing-iconPassed, #73c991);
+	color: var(--vscode-testing-iconPassed, #73c991);
+}
+
+.rc-pill.pill-status-contested {
+	border-color: var(--vscode-textLink-foreground);
+	color: var(--vscode-textLink-foreground);
+}
+
+.rc-pill.pill-neutral,
+.rc-pill.pill-suggestion,
+.rc-pill.pill-none,
+.rc-pill.pill-rule-n\/a {
+	color: var(--vscode-descriptionForeground);
+}
+
+.rc-trust-pill {
+	background: transparent;
+	border: 1px solid var(--vscode-testing-iconPassed, #73c991);
+	color: var(--vscode-foreground);
+	border-radius: 999px;
+	padding: 1px 9px;
+	font-size: 11px;
+	cursor: pointer;
+}
+
+.rc-trust-pill:hover {
+	background: var(--vscode-list-hoverBackground);
+}
+
+.rc-exec-summary {
+	margin: 0;
+	font-size: 13px;
+}
+
+.rc-section {
+	padding: var(--azdo-space-3) var(--azdo-space-4);
+	border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.rc-section:last-child {
+	border-bottom: none;
+}
+
+.rc-section.rc-compact {
+	padding-top: var(--azdo-space-2);
+	padding-bottom: var(--azdo-space-2);
+}
+
+.rc-sec-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: var(--azdo-space-2);
+}
+
+.rc-sec-head h4 {
+	margin: 0;
+	font-size: 13px;
+}
+
+.rc-sec-head-summary {
+	cursor: pointer;
+	font-size: 13px;
+	margin-bottom: var(--azdo-space-2);
+}
+
+.rc-sec-meta {
+	font-size: 11.5px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.rc-finding,
+.rc-systemic-box {
+	border: 1px solid var(--vscode-panel-border);
+	border-radius: 5px;
+	padding: var(--azdo-space-2) var(--azdo-space-3);
+	margin-bottom: var(--azdo-space-2);
+	background: var(--vscode-editor-background);
+}
+
+.rc-finding:last-child,
+.rc-systemic-box:last-child {
+	margin-bottom: 0;
+}
+
+.rc-finding-top {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-bottom: 4px;
+}
+
+.rc-finding-title {
+	font-weight: 600;
+}
+
+.rc-finding-metrics {
+	font-size: 11.5px;
+	color: var(--vscode-descriptionForeground);
+	font-family: var(--vscode-editor-font-family);
+	margin-bottom: 6px;
+}
+
+.rc-finding-desc,
+.rc-finding-rec {
+	margin: 0 0 6px;
+	font-size: 12.5px;
+}
+
+.rc-rebuttal,
+.rc-scope-prompt,
+.rc-unfinished {
+	border-left: 3px solid var(--vscode-editorWarning-foreground, #cca700);
+	padding: 6px 10px;
+	margin: 6px 0;
+	background: var(--vscode-textBlockQuote-background);
+	font-size: 12px;
+}
+
+.rc-patch-box {
+	border: 1px solid var(--vscode-panel-border);
+	border-radius: 4px;
+	overflow: hidden;
+	margin: 6px 0;
+}
+
+.rc-patch-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 4px 8px;
+	background: var(--vscode-sideBarSectionHeader-background, transparent);
+	border-bottom: 1px solid var(--vscode-panel-border);
+	font-size: 11.5px;
+}
+
+.rc-apply-btn {
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+	border: none;
+	border-radius: 3px;
+	padding: 2px 9px;
+	font-size: 11.5px;
+	cursor: pointer;
+}
+
+.rc-apply-btn:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+.rc-diff-pre {
+	margin: 0;
+	padding: 6px 8px;
+	font-family: var(--vscode-editor-font-family);
+	font-size: 11.5px;
+	overflow-x: auto;
+}
+
+.rc-diff-add {
+	display: block;
+	background: var(--vscode-diffEditor-insertedLineBackground, rgba(34, 197, 94, 0.14));
+}
+
+.rc-diff-del {
+	display: block;
+	background: var(--vscode-diffEditor-removedLineBackground, rgba(239, 68, 68, 0.14));
+}
+
+.rc-diff-ctx {
+	display: block;
+	color: var(--vscode-descriptionForeground);
+}
+
+.rc-patch-err {
+	padding: 4px 8px;
+	color: var(--vscode-errorForeground, #f14c4c);
+	font-size: 11.5px;
+}
+
+.rc-link-btn {
+	background: none;
+	border: none;
+	padding: 0;
+	color: var(--vscode-textLink-foreground);
+	cursor: pointer;
+	font: inherit;
+	text-align: left;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+	max-width: 100%;
+}
+
+.rc-link-btn:hover {
+	text-decoration: underline;
+}
+
+.rc-table-wrap {
+	width: 100%;
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.rc-table {
+	width: 100%;
+	table-layout: fixed;
+	border-collapse: collapse;
+	font-size: 12px;
+	margin: 6px 0;
+}
+
+.rc-table th,
+.rc-table td {
+	text-align: left;
+	padding: 6px 8px;
+	border-bottom: 1px solid var(--vscode-panel-border);
+	vertical-align: top;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+.rc-table code {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+.rc-col-primary {
+	width: 34%;
+}
+
+.rc-col-badge {
+	width: 18%;
+}
+
+.rc-col-detail {
+	width: 48%;
+}
+
+.pr-sidebar-toggle {
+	margin-left: auto;
+	background: transparent;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	color: var(--vscode-descriptionForeground);
+	cursor: pointer;
+	padding: 2px 8px;
+	font-size: 11.5px;
+	align-self: center;
+}
+
+.pr-sidebar-toggle:hover {
+	background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
+	color: var(--vscode-foreground);
+	border-color: var(--vscode-panel-border);
+}
+
+.rc-crit-critical {
+	color: var(--vscode-testing-iconFailed, #f14c4c);
+	font-weight: 700;
+}
+.rc-crit-high {
+	color: var(--vscode-editorWarning-foreground, #cca700);
+	font-weight: 600;
+}
+.rc-crit-medium {
+	color: var(--vscode-textLink-foreground);
+}
+.rc-crit-low {
+	color: var(--vscode-descriptionForeground);
+}
+
+.rc-carried-tag {
+	margin-left: 6px;
+	font-size: 10.5px;
+	padding: 1px 5px;
+	border-radius: 3px;
+	border: 1px solid var(--vscode-panel-border);
+	color: var(--vscode-descriptionForeground);
+}
+
+.rc-subnote {
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.rc-details summary {
+	cursor: pointer;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.rc-details p {
+	margin: 5px 0 0;
+	font-size: 12px;
+}
+
+.rc-provenance {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: var(--azdo-space-2);
+	padding-top: var(--azdo-space-2);
+	border-top: 1px solid var(--vscode-panel-border);
+	font-size: 11.5px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.rc-timeline-stub {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--azdo-space-2);
+	padding: var(--azdo-space-2) var(--azdo-space-3);
+	margin: var(--azdo-space-2) 0;
+	border: 1px dashed var(--vscode-panel-border);
+	border-radius: 5px;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.rc-stub-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--azdo-space-3);
+}
+
+.pr-tab-review {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.rc-tab-dot {
+	width: 8px;
+	height: 8px;
+}
+
+.comment-body details {
+	margin: 6px 0;
+	padding: 6px 10px;
+	border: 1px solid var(--vscode-panel-border);
+	border-radius: 4px;
+}
+
+.comment-body summary {
+	cursor: pointer;
+	font-weight: 600;
 }

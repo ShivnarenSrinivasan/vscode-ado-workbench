@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { GitPullRequestCommentThread } from 'azure-devops-node-api/interfaces/GitInterfaces';
+import { CommentThreadStatus, GitPullRequestCommentThread } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import { Identity } from 'azure-devops-node-api/interfaces/IdentitiesInterfaces';
 import * as React from 'react';
 
@@ -12,10 +12,12 @@ import { useContext, useRef, useState } from 'react';
 import { CommentView, ReplyToThread } from './comment';
 import { Hunk } from './diff';
 import { chevronIcon, commitIcon, mergeIcon } from './icon';
+import { NavigableText } from './navigableText';
 import { nbsp, Spaced } from './space';
 // eslint-disable-next-line import-x/no-named-as-default
 import Timestamp from './timestamp';
 import { AuthorLink, Avatar } from './user';
+import { AttachedCodeReviewReport, ReviewFinding } from '../../src/common/codeReviewReport';
 import {
 	CommitEvent,
 	hasVisibleComments,
@@ -29,54 +31,276 @@ import { groupBy } from '../../src/common/utils';
 import PullRequestContext from '../common/context';
 // import { isUserThread } from '../../src/azdo/utils';
 
-export const Timeline = ({ threads, currentUser }: { threads: GitPullRequestCommentThread[]; currentUser: Identity }) => (
-	<>
-		{/* UX-03: newest-first is deliberate (matches ADO web) and pairs with the composer sitting ABOVE
-		    the timeline (overview.tsx) - a new comment appears directly under the box. Do not "fix" the
-		    ordering to oldest-first without also moving the composer to the bottom. */}
-		{threads
-			// valueOf() tolerates both real Date instances and the serialized strings the host sends
-			.toSorted(
-				(a, b) =>
-					new Date(b.publishedDate?.valueOf() ?? NaN).getTime() -
-					new Date(a.publishedDate?.valueOf() ?? NaN).getTime(),
-			)
-			.map(
-				// TODO: Maybe make TimelineEvent a tagged union type?
-				thread => {
+const INLINE_FINDING_ID_RE = /`id:\s*([\w.-]+)`/;
+
+const REVIEW_VERDICT_LABEL: Record<string, string> = {
+	clean: 'Clean',
+	warnings: 'Warnings found',
+	blockers: 'Changes recommended',
+	error: 'Review incomplete',
+};
+
+const THREAD_STATUS_SHORT: Record<number, string> = {
+	[CommentThreadStatus.Active]: 'Active',
+	[CommentThreadStatus.Fixed]: 'Fixed',
+	[CommentThreadStatus.WontFix]: "Won't Fix",
+	[CommentThreadStatus.Closed]: 'Closed',
+	[CommentThreadStatus.ByDesign]: 'By Design',
+	[CommentThreadStatus.Pending]: 'Pending',
+};
+
+interface NestedInlineThread {
+	thread: GitPullRequestCommentThread;
+	finding?: ReviewFinding;
+}
+
+interface ReviewThreadGrouping {
+	bySummaryThreadId: Map<number, { report: AttachedCodeReviewReport; inlineThreads: NestedInlineThread[] }>;
+	nestedThreadIds: Set<number>;
+}
+
+function extractInlineFindingId(thread: GitPullRequestCommentThread): string | undefined {
+	const firstContent = thread.comments?.[0]?.content ?? '';
+	const match = INLINE_FINDING_ID_RE.exec(firstContent);
+	return match?.[1];
+}
+
+function buildReviewThreadGrouping(
+	threads: readonly GitPullRequestCommentThread[],
+	reviewReports: readonly AttachedCodeReviewReport[],
+): ReviewThreadGrouping {
+	const bySummaryThreadId = new Map<number, { report: AttachedCodeReviewReport; inlineThreads: NestedInlineThread[] }>();
+	const nestedThreadIds = new Set<number>();
+
+	if (reviewReports.length === 0) {
+		return { bySummaryThreadId, nestedThreadIds };
+	}
+
+	const roundsWithSummary: Array<{
+		summaryId: number;
+		report: AttachedCodeReviewReport;
+		findingById: Map<string, ReviewFinding>;
+		inlineThreads: NestedInlineThread[];
+	}> = [];
+
+	for (const entry of reviewReports) {
+		if (entry.threadId === undefined) {
+			continue;
+		}
+		const findingById = new Map<string, ReviewFinding>();
+		for (const f of entry.report.findings) {
+			findingById.set(f.id, f);
+		}
+		const bucket = {
+			summaryId: entry.threadId,
+			report: entry,
+			findingById,
+			inlineThreads: [] as NestedInlineThread[],
+		};
+		roundsWithSummary.push(bucket);
+		bySummaryThreadId.set(entry.threadId, { report: entry, inlineThreads: bucket.inlineThreads });
+	}
+
+	// Nest each inline finding thread under the newest review round whose findings contain its id.
+	for (const thread of threads) {
+		if (thread.id === undefined || bySummaryThreadId.has(thread.id) || !thread.threadContext?.filePath) {
+			continue;
+		}
+		const fid = extractInlineFindingId(thread);
+		if (!fid) {
+			continue;
+		}
+		const owner = roundsWithSummary.find(r => r.findingById.has(fid));
+		if (owner) {
+			owner.inlineThreads.push({ thread, finding: owner.findingById.get(fid) });
+			nestedThreadIds.add(thread.id);
+		}
+	}
+
+	return { bySummaryThreadId, nestedThreadIds };
+}
+
+const NestedInlineRow = ({
+	item,
+	currentUser,
+}: {
+	item: NestedInlineThread;
+	currentUser: Identity;
+}) => {
+	const { navigateReference } = useContext(PullRequestContext);
+	const [expanded, setExpanded] = useState(false);
+	const { thread, finding } = item;
+	const filePath = (thread.threadContext?.filePath ?? finding?.path ?? '').replace(/^\/+/, '');
+	const line = thread.threadContext?.rightFileStart?.line ?? finding?.start_line;
+	const statusNum = thread.status ?? CommentThreadStatus.Active;
+	const statusLabel = THREAD_STATUS_SHORT[statusNum] ?? 'Active';
+	const isResolved = statusNum !== CommentThreadStatus.Active && statusNum !== CommentThreadStatus.Pending;
+	const fileTitle = line ? `Open ${filePath}:${line}` : `Open ${filePath}`;
+
+	return (
+		<div className="rc-nested-thread">
+			<div className="rc-nested-row">
+				<button
+					type="button"
+					className="rc-link-btn rc-nested-file"
+					onClick={() => void navigateReference({ kind: 'file', target: filePath, line })}
+					title={fileTitle}
+				>
+					<code>
+						{filePath}
+						{line ? `:${line}` : ''}
+					</code>
+				</button>
+				{finding && <span className="rc-nested-title">{finding.title}</span>}
+				<span className={`rc-pill ${isResolved ? 'pill-clean' : 'pill-warning'}`}>{statusLabel}</span>
+				<button type="button" className="rc-nested-show-btn" onClick={() => setExpanded(prev => !prev)}>
+					{expanded ? 'Hide' : 'Show'}
+				</button>
+			</div>
+			{expanded && (
+				<div className="rc-nested-expanded">
+					<CommentEventView thread={thread} currentUser={currentUser} />
+				</div>
+			)}
+		</div>
+	);
+};
+
+const GroupedReviewEventCard = ({
+	thread,
+	entry,
+	inlineThreads,
+	currentUser,
+	onOpenCodeReview,
+}: {
+	thread: GitPullRequestCommentThread;
+	entry: AttachedCodeReviewReport;
+	inlineThreads: NestedInlineThread[];
+	currentUser: Identity;
+	onOpenCodeReview?: () => void;
+}) => {
+	const statusNum = thread.status ?? CommentThreadStatus.Active;
+	const isSuperseded = statusNum !== CommentThreadStatus.Active && statusNum !== CommentThreadStatus.Pending;
+	const [open, setOpen] = useState(!isSuperseded);
+	const [showRaw, setShowRaw] = useState(false);
+	const { report } = entry;
+	const roundLabel = report.round ? `Round ${report.round}` : 'Review';
+	const verdictText = REVIEW_VERDICT_LABEL[report.verdict] ?? report.verdict;
+	const resolvedInline = inlineThreads.filter(
+		t => t.thread.status !== CommentThreadStatus.Active && t.thread.status !== CommentThreadStatus.Pending,
+	).length;
+
+	return (
+		<div className={`rc-timeline-review-card${isSuperseded ? ' is-superseded' : ''}`}>
+			<div className="rc-timeline-review-head">
+				<button
+					type="button"
+					className="rc-timeline-review-toggle"
+					aria-expanded={open}
+					onClick={() => setOpen(prev => !prev)}
+				>
+					<span className="cf-folder-chevron">{open ? '▾' : '▸'}</span>
+					<span className={`rc-dot rc-tab-dot dot-${report.verdict}`} />
+					<strong>
+						Code review · {roundLabel} ({report.head_sha.slice(0, 7)})
+					</strong>
+					<span className={`rc-pill pill-${report.verdict}`}>{verdictText}</span>
+					{isSuperseded && <span className="rc-pill pill-neutral">Superseded</span>}
+					{inlineThreads.length > 0 && (
+						<span className="rc-sec-meta">
+							{inlineThreads.length} inline {inlineThreads.length === 1 ? 'comment' : 'comments'}
+							{resolvedInline > 0 ? ` (${resolvedInline} resolved)` : ''}
+						</span>
+					)}
+				</button>
+				<span className="rc-stub-actions">
+					{thread.publishedDate && <Timestamp date={thread.publishedDate} />}
+					{onOpenCodeReview && (
+						<button type="button" className="rc-link-btn" onClick={onOpenCodeReview}>
+							Code review tab ↗
+						</button>
+					)}
+				</span>
+			</div>
+
+			{open && (
+				<div className="rc-timeline-review-body">
+					<p className="rc-exec-summary">
+						<NavigableText text={report.summary} />
+					</p>
+
+					{inlineThreads.length > 0 && (
+						<div className="rc-nested-list">
+							{inlineThreads.map(item => (
+								<NestedInlineRow key={item.thread.id} item={item} currentUser={currentUser} />
+							))}
+						</div>
+					)}
+
+					<div className="rc-timeline-review-foot">
+						<button type="button" className="rc-link-btn" onClick={() => setShowRaw(prev => !prev)}>
+							{showRaw ? 'Hide raw ADO comment' : 'Show raw ADO comment'}
+						</button>
+					</div>
+					{showRaw && <CommentEventView thread={thread} currentUser={currentUser} />}
+				</div>
+			)}
+		</div>
+	);
+};
+
+export const Timeline = ({
+	threads,
+	currentUser,
+	reviewReports = [],
+	onOpenCodeReview,
+}: {
+	threads: GitPullRequestCommentThread[];
+	currentUser: Identity;
+	reviewReports?: AttachedCodeReviewReport[];
+	onOpenCodeReview?: () => void;
+}) => {
+	const grouping = buildReviewThreadGrouping(threads, reviewReports);
+	return (
+		<>
+			{/* UX-03: newest-first is deliberate (matches ADO web) and pairs with the composer sitting ABOVE
+			    the timeline (overview.tsx) - a new comment appears directly under the box. Do not "fix" the
+			    ordering to oldest-first without also moving the composer to the bottom. */}
+			{threads
+				// valueOf() tolerates both real Date instances and the serialized strings the host sends
+				.toSorted(
+					(a, b) =>
+						new Date(b.publishedDate?.valueOf() ?? NaN).getTime() -
+						new Date(a.publishedDate?.valueOf() ?? NaN).getTime(),
+				)
+				.map(thread => {
 					if (isSystemThread(thread)) {
 						return <SystemThreadView key={thread.id} thread={thread} />;
 					}
+					if (thread.id !== undefined && grouping.nestedThreadIds.has(thread.id)) {
+						return null;
+					}
+					const grouped = thread.id !== undefined ? grouping.bySummaryThreadId.get(thread.id) : undefined;
+					if (grouped) {
+						return (
+							<GroupedReviewEventCard
+								key={thread.id}
+								thread={thread}
+								entry={grouped.report}
+								inlineThreads={grouped.inlineThreads}
+								currentUser={currentUser}
+								onOpenCodeReview={onOpenCodeReview}
+							/>
+						);
+					}
 					if (isUserCommentThread(thread) || hasVisibleComments(thread)) {
-						// hasVisibleComments: threads created via raw REST/integrations can miss the
-						// id-1/commentType shape isUserCommentThread expects; render them as a
-						// (possibly position-less) comment card rather than dropping them - the header
-						// already counts them and the diff editor already shows them.
 						return <CommentEventView key={thread.id} thread={thread} currentUser={currentUser} />;
 					}
 					return null;
-				},
-				// isCommitEvent(event)
-				// 	? <CommitEventView key={event.id} {...event} />
-				// 	:
-				// isReviewEvent(event)
-				// 	? <ReviewEventView key={event.id} {...event} />
-				// 	:
-				// isCommentEvent(event)
-				// 	? <CommentEventView key={event.id} {...event} />
-				// 	:
-				// isMergedEvent(event)
-				// 	? <MergedEventView key={event.id} {...event} />
-				// 	:
-				// isAssignEvent(event)
-				// 	? <AssignEventView key={event.id} {...event} />
-				// 	:
-				// isHeadDeleteEvent(event)
-				// 	? <HeadDeleteEventView key={event.id} {...event} />
-				// 	: null
-			)}
-	</>
-);
+				})}
+		</>
+	);
+};
 
 export default Timeline;
 

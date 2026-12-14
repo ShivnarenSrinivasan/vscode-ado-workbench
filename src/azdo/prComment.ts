@@ -234,6 +234,7 @@ export class GHPRComment implements vscode.Comment {
 		// comment UI (the same resolution the webview does).
 		this.body = new vscode.MarkdownString(resolveMentions(comment.content, mentionState.names));
 		this.body.isTrusted = true;
+		this.body.supportHtml = true;
 		this.author = {
 			name: comment.author!.displayName!,
 			iconPath: comment.author ? getAvatarIconUri(comment.author.imageUrl) : undefined,

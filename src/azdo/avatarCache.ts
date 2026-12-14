@@ -65,6 +65,51 @@ function hashString(input: string): number {
 }
 
 const initialsCache = new Map<string, string>();
+const badgedAvatarCache = new Map<string, string>();
+
+export type AvatarStatusOverlay = 'ok' | 'warn' | 'fail';
+
+const OVERLAY_STYLE: Record<AvatarStatusOverlay, { bg: string; glyph: string }> = {
+	ok: {
+		bg: '#22c55e',
+		glyph: '<path d="M21.2 24.4l2.1 2.1 4.1-4.3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+	},
+	warn: {
+		bg: '#eab308',
+		glyph: '<text x="24.2" y="27.4" text-anchor="middle" fill="#18181b" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="9.5" font-weight="800">?</text>',
+	},
+	fail: {
+		bg: '#ef4444',
+		glyph: '<path d="M21.8 21.8l4.8 4.8M26.6 21.8l-4.8 4.8" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>',
+	},
+};
+
+/**
+ * Composites a crisp bottom-right circular status badge (`ok` green ✓, `warn` amber ?, `fail` red ✗)
+ * over any avatar `data:` URI (photo or initials SVG) so TreeItem.iconPath carries both author
+ * identity and PR readiness at a glance.
+ */
+export function composeAvatarWithStatusBadge(avatarDataUri: string, status: AvatarStatusOverlay): string {
+	const cacheKey = `${status}:${avatarDataUri}`;
+	const hit = badgedAvatarCache.get(cacheKey);
+	if (hit) {
+		return hit;
+	}
+	const style = OVERLAY_STYLE[status];
+	const svg =
+		'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">' +
+		'<defs><clipPath id="av"><circle cx="15" cy="15" r="14"/></clipPath></defs>' +
+		`<image href="${avatarDataUri}" x="1" y="1" width="28" height="28" preserveAspectRatio="xMidYMid slice" clip-path="url(#av)"/>` +
+		`<circle cx="24.2" cy="24.2" r="7.2" fill="${style.bg}" stroke="#1e1e1e" stroke-width="1.8"/>` +
+		style.glyph +
+		'</svg>';
+	const dataUri = `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`;
+	if (badgedAvatarCache.size > 400) {
+		badgedAvatarCache.clear();
+	}
+	badgedAvatarCache.set(cacheKey, dataUri);
+	return dataUri;
+}
 
 /**
  * Generates a crisp circular SVG `data:` URI showing the user's initials on a deterministic

@@ -13,6 +13,7 @@ import gfm from 'remark-gfm';
 import { Dropdown } from './dropdown';
 import { commentIcon, editIcon } from './icon';
 import { MentionTextarea } from './mentionTextarea';
+import { classifyInlineReference, formatInlineRefTitle } from './navigableText';
 import { nbsp, Spaced } from './space';
 import { Timestamp } from './timestamp';
 import { AuthorLink, Avatar } from './user';
@@ -25,6 +26,7 @@ import emitter from '../common/events';
 import { useStateProp } from '../common/hooks';
 import { buildMentionNameMap } from '../common/mentions';
 import { linkifyPullRequests, linkifyWorkItems } from '../common/references';
+import { remarkSafeAdoHtml } from '../common/remarkSafeAdoHtml';
 
 const { useCallback, useContext, useEffect, useRef, useState } = React;
 export type Props = Partial<Comment> & {
@@ -337,15 +339,44 @@ const extractCodeText = (children: React.ReactNode): string => {
 	return '';
 };
 
+const NavigableInlineCode = ({
+	className,
+	text,
+	children,
+}: {
+	className?: string;
+	text: string;
+	children: React.ReactNode;
+}) => {
+	const { navigateReference } = useContext(PullRequestContext);
+	const ref = classifyInlineReference(text);
+	if (!ref) {
+		return <code className={className}>{children}</code>;
+	}
+	return (
+		<button
+			type="button"
+			className="nav-ref-btn is-code"
+			title={formatInlineRefTitle(ref)}
+			onClick={e => {
+				e.stopPropagation();
+				void navigateReference(ref);
+			}}
+		>
+			<code className={className}>{children}</code>
+		</button>
+	);
+};
+
 const markdownComponents: Components = {
-	code: ({ className, children, ...rest }) => {
+	code: ({ className, children }) => {
 		const match = /language-(\w+)/.exec(className ?? '');
 		const text = extractCodeText(children).replace(/\n$/, '');
 		if (!match && !text.includes('\n')) {
 			return (
-				<code className={className} {...rest}>
+				<NavigableInlineCode className={className} text={text}>
 					{children}
-				</code>
+				</NavigableInlineCode>
 			);
 		}
 		// UX-03: match the editor theme instead of hardcoding dracula (purple-on-dark inside a light
@@ -386,7 +417,11 @@ export const CommentBody = ({ commentContent, commentId, threadId, bodyHTML, bod
 	const withPullRequests = linkifyPullRequests(withWorkItems, pr.relatedPRs, repoWebUrl);
 	const resolvedBody = normalizeMarkdownImages(withPullRequests);
 	// const renderedBody = <div dangerouslySetInnerHTML={{ __html: bodyHTML }} />;
-	const renderedBody = <ReactMarkdown components={markdownComponents} remarkPlugins={[gfm]}>{resolvedBody}</ReactMarkdown>;
+	const renderedBody = (
+		<ReactMarkdown components={markdownComponents} remarkPlugins={[gfm, remarkSafeAdoHtml]}>
+			{resolvedBody}
+		</ReactMarkdown>
+	);
 	const containsSuggestion = (body || bodyHTML || '').includes('```diff');
 	const applyPatchButton = containsSuggestion ? (
 		<button onClick={() => applyPatch(commentContent!, commentId!, threadId)}>Apply Patch</button>

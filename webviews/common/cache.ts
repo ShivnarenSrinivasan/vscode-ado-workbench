@@ -18,6 +18,7 @@ import {
 	PullRequestPolicyEvaluation,
 	ReviewState,
 } from '../../src/azdo/interface';
+import type { AttachedCodeReviewReport } from '../../src/common/codeReviewReport';
 import type { DiffHunk } from '../../src/common/diffHunk';
 import { TimelineEvent } from '../../src/common/timelineEvent';
 
@@ -101,6 +102,12 @@ export interface PullRequest {
 	 * cards degrade to no inline diff context.
 	 */
 	threadHunks?: { [threadId: number]: DiffHunk };
+	/**
+	 * Structured `code-review-report` v1 JSON attachments found on this PR, ordered newest round first.
+	 */
+	reviewReports?: AttachedCodeReviewReport[];
+	/** Optional tab to activate when opened from an external surface (e.g. Dashboard Code review pill). */
+	initialTab?: 'conversation' | 'review' | 'files';
 	commits: GitCommitRef[];
 	currentUser: Identity;
 	workItems: WorkItem[];
