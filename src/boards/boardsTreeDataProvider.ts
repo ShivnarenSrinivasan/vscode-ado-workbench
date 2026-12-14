@@ -71,6 +71,7 @@ export class BoardsTreeDataProvider implements vscode.TreeDataProvider<BoardsTre
 	private _onDidChangeTreeData = new vscode.EventEmitter<BoardsTreeElement | undefined | void>();
 	public readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
 	private _view: vscode.TreeView<BoardsTreeElement>;
+	private _forceNextRefresh = false;
 	private _disposables: vscode.Disposable[] = [];
 
 	constructor(
@@ -102,7 +103,10 @@ export class BoardsTreeDataProvider implements vscode.TreeDataProvider<BoardsTre
 		}
 	}
 
-	public refresh(element?: BoardsTreeElement): void {
+	public refresh(element?: BoardsTreeElement, force = true): void {
+		if (force) {
+			this._forceNextRefresh = true;
+		}
 		this.updateDescription();
 		this._onDidChangeTreeData.fire(element);
 	}
@@ -194,7 +198,11 @@ export class BoardsTreeDataProvider implements vscode.TreeDataProvider<BoardsTre
 		return categories;
 	}
 
-	private async getSavedQueryChildren(element: BoardsSavedQueryNode, multiProject: boolean): Promise<BoardsTreeElement[]> {
+	private async getSavedQueryChildren(
+		element: BoardsSavedQueryNode,
+		multiProject: boolean,
+		force: boolean,
+	): Promise<BoardsTreeElement[]> {
 		if (element.item.isFolder) {
 			const children = element.item.children ?? [];
 			return children.length > 0
@@ -204,14 +212,15 @@ export class BoardsTreeDataProvider implements vscode.TreeDataProvider<BoardsTre
 		if (!element.item.id) {
 			return [];
 		}
-		const items = await this._boardsService.runSavedQuery(element.project, element.item.id);
+		const items = await this._boardsService.runSavedQuery(element.project, element.item.id, force);
 		return items.length > 0
 			? items.map(wi => new WorkItemTreeNode(wi, multiProject))
 			: [new BoardsMessageNode('No matching work items')];
 	}
 
 	public async getChildren(element?: BoardsTreeElement): Promise<BoardsTreeElement[]> {
-		if (!this._credentialStore.isAuthenticated()) {
+		const isAuth = this._credentialStore.isAuthenticated();
+		if (!isAuth && !this._boardsService.hasCachedData()) {
 			return [
 				new BoardsMessageNode('Sign in to Azure DevOps to view Work Items', {
 					command: 'adoWorkbench.signin',
@@ -222,28 +231,40 @@ export class BoardsTreeDataProvider implements vscode.TreeDataProvider<BoardsTre
 
 		const scope = this._projectScope.getBoardsScope();
 		if (!element) {
-			return this.getRootChildren(scope);
+			const roots = this.getRootChildren(scope);
+			if (!isAuth) {
+				return [
+					new BoardsMessageNode('Offline — showing cached Work Items (click to sign in)', {
+						command: 'adoWorkbench.signin',
+						title: 'Sign in',
+					}),
+					...roots,
+				];
+			}
+			return roots;
 		}
 
+		const force = this._forceNextRefresh;
+		this._forceNextRefresh = false;
 		const multiProject = scope.length > 1;
 		if (element instanceof BoardsCategoryNode) {
-			return this.getCategoryChildren(element.kind, scope, multiProject);
+			return this.getCategoryChildren(element.kind, scope, multiProject, force);
 		}
 		if (element instanceof BoardsSprintProjectNode) {
-			const { items } = await this._boardsService.getCurrentSprintWorkItems(element.entry);
+			const { items } = await this._boardsService.getCurrentSprintWorkItems(element.entry, force);
 			return this.toWorkItemNodes(items, false, 'No work items in current sprint');
 		}
 		if (element instanceof BoardsSavedQueryProjectNode) {
-			const folders = await this._boardsService.getSavedQueryFolders(element.project);
+			const folders = await this._boardsService.getSavedQueryFolders(element.project, force);
 			return folders.length > 0
 				? folders.map(f => new BoardsSavedQueryNode(element.project, f))
 				: [new BoardsMessageNode('No saved queries')];
 		}
 		if (element instanceof BoardsSavedQueryNode) {
-			return this.getSavedQueryChildren(element, multiProject);
+			return this.getSavedQueryChildren(element, multiProject, force);
 		}
 		if (element instanceof BoardsCustomQueryNode) {
-			const items = await this._boardsService.queryWiql(element.query.wiql, element.query.project);
+			const items = await this._boardsService.queryWiql(element.query.wiql, element.query.project, 100, force);
 			return this.toWorkItemNodes(items, multiProject, 'No matching work items');
 		}
 		return [];
@@ -257,41 +278,42 @@ export class BoardsTreeDataProvider implements vscode.TreeDataProvider<BoardsTre
 		kind: BoardsCategoryNode['kind'],
 		scope: ProjectTeamEntry[],
 		multiProject: boolean,
+		force: boolean,
 	): Promise<BoardsTreeElement[]> {
 		const projectNames = scope.map(s => s.project);
 		switch (kind) {
 			case 'assignedToMe':
 				return this.toWorkItemNodes(
-					await this._boardsService.getAssignedToMe(projectNames),
+					await this._boardsService.getAssignedToMe(projectNames, force),
 					multiProject,
 					'No active work items assigned to you',
 				);
 			case 'recent':
 				return this.toWorkItemNodes(
-					await this._boardsService.getRecentWorkItems(projectNames),
+					await this._boardsService.getRecentWorkItems(projectNames, force),
 					multiProject,
 					'No recent work items',
 				);
 			case 'currentSprint':
-				return this.getSprintCategoryChildren(scope);
+				return this.getSprintCategoryChildren(scope, force);
 			case 'savedQueries':
-				return this.getSavedQueriesCategoryChildren(projectNames);
+				return this.getSavedQueriesCategoryChildren(projectNames, force);
 			case 'customQueries':
 				return this._boardsService.getCustomQueries().map(q => new BoardsCustomQueryNode(q));
 		}
 	}
 
-	private async getSprintCategoryChildren(scope: ProjectTeamEntry[]): Promise<BoardsTreeElement[]> {
+	private async getSprintCategoryChildren(scope: ProjectTeamEntry[], force: boolean): Promise<BoardsTreeElement[]> {
 		if (scope.length === 1) {
-			const { items } = await this._boardsService.getCurrentSprintWorkItems(scope[0]);
+			const { items } = await this._boardsService.getCurrentSprintWorkItems(scope[0], force);
 			return this.toWorkItemNodes(items, false, 'No work items in current sprint');
 		}
 		return scope.map(entry => new BoardsSprintProjectNode(entry));
 	}
 
-	private async getSavedQueriesCategoryChildren(projectNames: string[]): Promise<BoardsTreeElement[]> {
+	private async getSavedQueriesCategoryChildren(projectNames: string[], force: boolean): Promise<BoardsTreeElement[]> {
 		if (projectNames.length === 1) {
-			const folders = await this._boardsService.getSavedQueryFolders(projectNames[0]);
+			const folders = await this._boardsService.getSavedQueryFolders(projectNames[0], force);
 			return folders.length > 0
 				? folders.map(f => new BoardsSavedQueryNode(projectNames[0], f))
 				: [new BoardsMessageNode('No saved queries')];

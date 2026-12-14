@@ -6,9 +6,12 @@
 import { strict as assert } from 'assert';
 import { TimelineRecord } from 'azure-devops-node-api/interfaces/BuildInterfaces';
 import { WorkItem } from 'azure-devops-node-api/interfaces/WorkItemTrackingInterfaces';
+import { InMemoryMemento } from './mocks/inMemoryMemento';
 import { parsePrArtifactUrl } from '../boards/boardsService';
 import { formatBranchNameFromPattern, slugifyWorkItemTitle } from '../boards/startWorking';
 import { buildWorkGraphFromWorkItems } from '../boards/workGraphService';
+import { LocalCache } from '../common/localCache';
+import { applyCollapseState } from '../common/workGraphCollapse';
 import { buildTimelineHierarchy, stripAnsi } from '../pipelines/pipelinesService';
 import { parseYamlHeaderMetadata } from '../pipelines/yamlMetadata';
 
@@ -106,5 +109,71 @@ describe('Boards & Pipelines core helpers', function () {
 		assert.equal(graph.edges.length, 2);
 		assert.ok(graph.edges.some(e => e.from === 'wi:100' && e.to === 'wi:200' && e.label === 'PARENT_OF'));
 		assert.ok(graph.edges.some(e => e.from === 'wi:200' && e.to === 'pr:501' && e.label === 'LINKED_PR'));
+	});
+
+	it('collapses PARENT_OF subtrees with hidden counts while keeping nodes reachable from open parents', function () {
+		const nodes = [{ id: 'epic-1' }, { id: 'epic-2' }, { id: 'feat-1' }, { id: 'story-1' }, { id: 'shared-task' }];
+		const edges = [
+			{ id: 'e1', from: 'epic-1', to: 'feat-1', label: 'PARENT_OF' },
+			{ id: 'e2', from: 'feat-1', to: 'story-1', label: 'PARENT_OF' },
+			{ id: 'e3', from: 'feat-1', to: 'shared-task', label: 'PARENT_OF' },
+			{ id: 'e4', from: 'epic-2', to: 'shared-task', label: 'PARENT_OF' },
+		];
+
+		const res = applyCollapseState(nodes, edges, new Set(['epic-1']));
+		assert.deepEqual(
+			res.visibleNodes.map(n => n.id),
+			['epic-1', 'epic-2', 'shared-task'],
+		);
+		assert.equal(res.hiddenCounts.get('epic-1'), 2);
+		assert.equal(res.childCounts.get('epic-1'), 1);
+	});
+
+	it('serves cached data offline, invalidates on forceRefresh, and preserves stale cache if refresh fails', async function () {
+		const memento = new InMemoryMemento();
+		const cache = new LocalCache(memento);
+
+		let calls = 0;
+		const first = await cache.getOrFetch('boards:test', async () => {
+			calls++;
+			return ['item-1'];
+		});
+		assert.deepEqual(first?.data, ['item-1']);
+		assert.equal(first?.fromCache, false);
+
+		// Subsequent normal read hits cache without calling fetcher.
+		const second = await cache.getOrFetch('boards:test', async () => {
+			calls++;
+			return ['item-2'];
+		});
+		assert.deepEqual(second?.data, ['item-1']);
+		assert.equal(second?.fromCache, true);
+		assert.equal(calls, 1);
+
+		// Explicit refresh while offline fails -> preserves cached snapshot and marks offline.
+		const offline = await cache.getOrFetch(
+			'boards:test',
+			async () => {
+				throw new Error('ENOTFOUND');
+			},
+			{ forceRefresh: true },
+		);
+		assert.deepEqual(offline?.data, ['item-1']);
+		assert.equal(offline?.fromCache, true);
+		assert.equal(offline?.offline, true);
+
+		// Explicit refresh while online overwrites cache.
+		const refreshed = await cache.getOrFetch(
+			'boards:test',
+			async () => {
+				calls++;
+				return ['item-2'];
+			},
+			{ forceRefresh: true },
+		);
+		assert.deepEqual(refreshed?.data, ['item-2']);
+		assert.equal(refreshed?.fromCache, false);
+		assert.equal(refreshed?.offline, false);
+		assert.equal(calls, 2);
 	});
 });

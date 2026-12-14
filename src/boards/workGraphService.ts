@@ -8,6 +8,7 @@ import { IWorkItemTrackingApi } from 'azure-devops-node-api/WorkItemTrackingApi'
 import { BoardsService, parsePrArtifactUrl } from './boardsService';
 import { CredentialStore } from '../azdo/credentials';
 import { ProjectTeamEntry } from '../azdo/projectScope';
+import { LocalCache } from '../common/localCache';
 
 export type WorkGraphNodeKind = 'epic' | 'feature' | 'story' | 'bug' | 'task' | 'workItem' | 'pullRequest';
 
@@ -40,6 +41,8 @@ export interface WorkGraphPayload {
 	workItemTypes: string[];
 	states: string[];
 	focusWorkItemId?: number;
+	cachedAt?: number;
+	offline?: boolean;
 }
 
 const BATCH_SIZE = 200;
@@ -259,10 +262,39 @@ function collectNeighborIds(items: WorkItem[], existingIds: Set<number>): number
 	return [...neighbors];
 }
 
+export function mergeWorkGraphPayloads(base: WorkGraphPayload, addition: WorkGraphPayload): WorkGraphPayload {
+	const nodeMap = new Map(base.nodes.map(n => [n.id, n]));
+	for (const n of addition.nodes) {
+		nodeMap.set(n.id, n);
+	}
+	const edgeMap = new Map(base.edges.map(e => [e.id, e]));
+	for (const e of addition.edges) {
+		edgeMap.set(e.id, e);
+	}
+	const nodes = [...nodeMap.values()];
+	const edges = [...edgeMap.values()].filter(e => nodeMap.has(e.from) && nodeMap.has(e.to));
+	const projects = [...new Set([...base.projects, ...addition.projects])].toSorted((a, b) => a.localeCompare(b));
+	const workItemTypes = [...new Set([...base.workItemTypes, ...addition.workItemTypes])].toSorted((a, b) =>
+		a.localeCompare(b),
+	);
+	const states = [...new Set([...base.states, ...addition.states])].toSorted((a, b) => a.localeCompare(b));
+	return {
+		nodes,
+		edges,
+		projects,
+		workItemTypes,
+		states,
+		focusWorkItemId: base.focusWorkItemId,
+		cachedAt: Date.now(),
+		offline: false,
+	};
+}
+
 export class WorkGraphService {
 	constructor(
 		private readonly _credentialStore: CredentialStore,
 		private readonly _boardsService: BoardsService,
+		private readonly _cache?: LocalCache,
 	) {}
 
 	private async fetchWorkItemsWithRelations(wit: IWorkItemTrackingApi, ids: number[]): Promise<WorkItem[]> {
@@ -275,12 +307,26 @@ export class WorkGraphService {
 		return results;
 	}
 
-	/** Build a cross-project Work Graph from active Boards scope (or centered on a specific Work Item). */
-	public async buildGraph(scope: ProjectTeamEntry[], focusWorkItemId?: number): Promise<WorkGraphPayload> {
+	private buildCacheKey(scope: ProjectTeamEntry[], focusWorkItemId?: number): string {
+		if (focusWorkItemId) {
+			return `graph:focus:${focusWorkItemId}`;
+		}
+		const scopeSig = scope
+			.map(s => `${s.project.toLowerCase()}:${(s.team ?? '').toLowerCase()}`)
+			.toSorted((a, b) => a.localeCompare(b))
+			.join('|');
+		return `graph:scope:${scopeSig}`;
+	}
+
+	private async fetchGraphFromServer(
+		scope: ProjectTeamEntry[],
+		focusWorkItemId?: number,
+		forceRefresh = false,
+	): Promise<WorkGraphPayload | undefined> {
 		const hub = await this._credentialStore.getAuthenticatedHub();
 		const wit = await hub?.getWorkItemTrackingApi();
 		if (!wit) {
-			return { nodes: [], edges: [], projects: [], workItemTypes: [], states: [], focusWorkItemId };
+			return undefined;
 		}
 
 		const seedIds = new Set<number>();
@@ -289,8 +335,8 @@ export class WorkGraphService {
 		} else {
 			const projectNames = scope.map(s => s.project);
 			const [assigned, ...sprints] = await Promise.all([
-				this._boardsService.getAssignedToMe(projectNames),
-				...scope.map(entry => this._boardsService.getCurrentSprintWorkItems(entry)),
+				this._boardsService.getAssignedToMe(projectNames, forceRefresh),
+				...scope.map(entry => this._boardsService.getCurrentSprintWorkItems(entry, forceRefresh)),
 			]);
 			for (const item of assigned) {
 				seedIds.add(item.id);
@@ -314,5 +360,50 @@ export class WorkGraphService {
 		const hop1Items = hop1Ids.length > 0 ? await this.fetchWorkItemsWithRelations(wit, hop1Ids) : [];
 
 		return buildWorkGraphFromWorkItems([...seedItems, ...hop1Items], focusWorkItemId);
+	}
+
+	/** Build a cross-project Work Graph from active Boards scope (or centered on a specific Work Item), cache-first with offline fallback. */
+	public async buildGraph(
+		scope: ProjectTeamEntry[],
+		focusWorkItemId?: number,
+		forceRefresh = false,
+	): Promise<WorkGraphPayload> {
+		const empty: WorkGraphPayload = {
+			nodes: [],
+			edges: [],
+			projects: [],
+			workItemTypes: [],
+			states: [],
+			focusWorkItemId,
+		};
+		if (!this._cache) {
+			return (await this.fetchGraphFromServer(scope, focusWorkItemId, forceRefresh)) ?? empty;
+		}
+		const key = this.buildCacheKey(scope, focusWorkItemId);
+		const res = await this._cache.getOrFetch(key, () => this.fetchGraphFromServer(scope, focusWorkItemId, forceRefresh), {
+			forceRefresh,
+		});
+		if (!res) {
+			return empty;
+		}
+		return { ...res.data, cachedAt: res.cachedAt, offline: res.offline };
+	}
+
+	/** Fetch 1-hop linked neighbors for a Work Item and merge them into the current graph payload. */
+	public async expandWorkItemNode(
+		current: WorkGraphPayload,
+		scope: ProjectTeamEntry[],
+		workItemId: number,
+	): Promise<WorkGraphPayload> {
+		const addition = await this.fetchGraphFromServer(scope, workItemId, false);
+		if (!addition || addition.nodes.length === 0) {
+			return current;
+		}
+		const merged = mergeWorkGraphPayloads(current, addition);
+		if (this._cache) {
+			const key = this.buildCacheKey(scope, current.focusWorkItemId);
+			await this._cache.set(key, merged);
+		}
+		return merged;
 	}
 }

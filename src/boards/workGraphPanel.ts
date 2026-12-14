@@ -5,7 +5,7 @@
 
 import path from 'path';
 import * as vscode from 'vscode';
-import { WorkGraphService } from './workGraphService';
+import { WorkGraphPayload, WorkGraphService } from './workGraphService';
 import { ProjectScopeService } from '../azdo/projectScope';
 import { formatError } from '../common/utils';
 import { getNonce, IRequestMessage, WebviewBase } from '../common/webview';
@@ -21,6 +21,7 @@ export class WorkGraphPanel extends WebviewBase {
 
 	private readonly _panel: vscode.WebviewPanel;
 	private _focusWorkItemId: number | undefined;
+	private _latestPayload: WorkGraphPayload | undefined;
 
 	public static async createOrShow(
 		extensionPath: string,
@@ -78,11 +79,12 @@ export class WorkGraphPanel extends WebviewBase {
 		this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
 	}
 
-	public async refresh(): Promise<void> {
+	public async refresh(forceRefresh = false): Promise<void> {
 		try {
 			const scope = this._projectScope.getBoardsScope();
 			this._panel.title = this._focusWorkItemId ? `Work Graph (#${this._focusWorkItemId})` : 'Work Graph';
-			const payload = await this._workGraphService.buildGraph(scope, this._focusWorkItemId);
+			const payload = await this._workGraphService.buildGraph(scope, this._focusWorkItemId, forceRefresh);
+			this._latestPayload = payload;
 			await this._postMessage({ command: 'graph.update', payload });
 		} catch (e) {
 			await this._postMessage({ command: 'graph.error', message: formatError(e) });
@@ -100,13 +102,23 @@ export class WorkGraphPanel extends WebviewBase {
 				if (msg.args?.clearFocus) {
 					this._focusWorkItemId = undefined;
 				}
-				await this.refresh();
+				await this.refresh(true);
+				return this._replyMessage(msg, { ok: true });
+			},
+			'graph.expandNode': async msg => {
+				const id = Number(msg.args?.id);
+				if (this._latestPayload && Number.isSafeInteger(id) && id > 0) {
+					const scope = this._projectScope.getBoardsScope();
+					const merged = await this._workGraphService.expandWorkItemNode(this._latestPayload, scope, id);
+					this._latestPayload = merged;
+					await this._postMessage({ command: 'graph.update', payload: merged });
+				}
 				return this._replyMessage(msg, { ok: true });
 			},
 			'graph.focusWorkItem': async msg => {
 				const id = Number(msg.args?.id);
 				this._focusWorkItemId = Number.isSafeInteger(id) && id > 0 ? id : undefined;
-				await this.refresh();
+				await this.refresh(false);
 				return this._replyMessage(msg, { ok: true });
 			},
 			'graph.openWorkItem': async msg => {

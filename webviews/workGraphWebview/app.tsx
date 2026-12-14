@@ -3,12 +3,13 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import type { Layout, Node as NvlNode, Relationship as NvlRelationship } from '@neo4j-nvl/base';
+import type { Layout, NVL, Node as NvlNode, Relationship as NvlRelationship } from '@neo4j-nvl/base';
 import { InteractiveNvlWrapper } from '@neo4j-nvl/react';
 import * as React from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { WorkGraphNode, WorkGraphNodeKind, WorkGraphPayload } from '../../src/boards/workGraphService';
+import { applyCollapseState } from '../../src/common/workGraphCollapse';
 import { getMessageHandler, MessageHandler } from '../common/message';
 
 export function main() {
@@ -38,7 +39,137 @@ const KIND_SIZE: Record<WorkGraphNodeKind, number> = {
 	pullRequest: 22,
 };
 
+const PAN_STEP = 120;
+
+function formatCachedLabel(cachedAt: number | undefined, offline: boolean | undefined): string | undefined {
+	if (!cachedAt) {
+		return offline ? 'Offline (cached)' : undefined;
+	}
+	const time = new Date(cachedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+	return offline ? `Offline · cached ${time}` : `Cached ${time}`;
+}
+
+function ViewportControls({
+	onZoom,
+	onFit,
+	onReset,
+	onPan,
+}: {
+	readonly onZoom: (factor: number) => void;
+	readonly onFit: () => void;
+	readonly onReset: () => void;
+	readonly onPan: (dx: number, dy: number) => void;
+}) {
+	return (
+		<div className="wg-viewport-controls" aria-label="Graph navigation controls">
+			<button type="button" title="Zoom in (+)" onClick={() => onZoom(1.25)}>
+				+
+			</button>
+			<button type="button" title="Zoom out (-)" onClick={() => onZoom(0.8)}>
+				−
+			</button>
+			<button type="button" title="Fit graph to view" onClick={onFit}>
+				Fit
+			</button>
+			<button type="button" title="Reset zoom" onClick={onReset}>
+				Reset
+			</button>
+			<div className="wg-pan-pad">
+				<button type="button" title="Pan up" onClick={() => onPan(0, PAN_STEP)}>
+					↑
+				</button>
+				<div className="wg-pan-mid">
+					<button type="button" title="Pan left" onClick={() => onPan(PAN_STEP, 0)}>
+						←
+					</button>
+					<button type="button" title="Pan right" onClick={() => onPan(-PAN_STEP, 0)}>
+						→
+					</button>
+				</div>
+				<button type="button" title="Pan down" onClick={() => onPan(0, -PAN_STEP)}>
+					↓
+				</button>
+			</div>
+		</div>
+	);
+}
+
+function NodeInspector({
+	node,
+	childCount,
+	isCollapsed,
+	hiddenCount,
+	expanding,
+	onOpen,
+	onToggleCollapse,
+	onExpandRemote,
+	onFocus,
+}: {
+	readonly node: WorkGraphNode;
+	readonly childCount: number;
+	readonly isCollapsed: boolean;
+	readonly hiddenCount: number;
+	readonly expanding: boolean;
+	readonly onOpen: () => void;
+	readonly onToggleCollapse: () => void;
+	readonly onExpandRemote: () => void;
+	readonly onFocus: () => void;
+}) {
+	return (
+		<aside className="wg-inspector">
+			<div className="wg-inspector-kind" style={{ backgroundColor: KIND_COLOR[node.kind] }}>
+				{node.workItemType ?? 'Pull Request'}
+			</div>
+			<h2>{node.title}</h2>
+			<dl className="wg-inspector-meta">
+				<dt>Project</dt>
+				<dd>{node.project || '—'}</dd>
+				{node.state ? (
+					<>
+						<dt>State</dt>
+						<dd>{node.state}</dd>
+					</>
+				) : null}
+				{node.assignedTo ? (
+					<>
+						<dt>Assigned To</dt>
+						<dd>{node.assignedTo}</dd>
+					</>
+				) : null}
+			</dl>
+			<div className="wg-inspector-actions">
+				<button type="button" onClick={onOpen}>
+					Open Detail
+				</button>
+				{childCount > 0 ? (
+					<button type="button" className="secondary" onClick={onToggleCollapse}>
+						{isCollapsed ? `Expand Children (+${hiddenCount})` : `Collapse Children (${childCount})`}
+					</button>
+				) : null}
+				{node.workItemId ? (
+					<>
+						<button type="button" className="secondary" disabled={expanding} onClick={onExpandRemote}>
+							{expanding ? 'Loading Links…' : 'Load Linked Neighbors'}
+						</button>
+						<button type="button" className="secondary" onClick={onFocus}>
+							Focus Neighborhood
+						</button>
+					</>
+				) : null}
+			</div>
+		</aside>
+	);
+}
+
+const KEY_PAN_DELTA: Record<string, [number, number]> = {
+	ArrowLeft: [PAN_STEP, 0],
+	ArrowRight: [-PAN_STEP, 0],
+	ArrowUp: [0, PAN_STEP],
+	ArrowDown: [0, -PAN_STEP],
+};
+
 function WorkGraphApp() {
+	const nvlRef = useRef<NVL | null>(null);
 	const [payload, setPayload] = useState<WorkGraphPayload | undefined>(undefined);
 	const [error, setError] = useState<string | undefined>(undefined);
 	const [layout, setLayout] = useState<Layout>('hierarchical');
@@ -47,6 +178,8 @@ function WorkGraphApp() {
 	const [stateFilter, setStateFilter] = useState<string>('all');
 	const [search, setSearch] = useState<string>('');
 	const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
+	const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
+	const [expanding, setExpanding] = useState(false);
 
 	const [handler] = useState<MessageHandler>(() =>
 		getMessageHandler(message => {
@@ -65,7 +198,13 @@ function WorkGraphApp() {
 
 	const filtered = useMemo(() => {
 		if (!payload) {
-			return { nodes: [] as WorkGraphNode[], nvlNodes: [] as NvlNode[], nvlRels: [] as NvlRelationship[] };
+			return {
+				nodes: [] as WorkGraphNode[],
+				nvlNodes: [] as NvlNode[],
+				nvlRels: [] as NvlRelationship[],
+				hiddenCounts: new Map<string, number>(),
+				childCounts: new Map<string, number>(),
+			};
 		}
 		const needle = search.trim().toLowerCase();
 		const kept = payload.nodes.filter(n => {
@@ -84,31 +223,84 @@ function WorkGraphApp() {
 			return true;
 		});
 		const keptIds = new Set(kept.map(n => n.id));
-		const nvlNodes: NvlNode[] = kept.map(n => ({
-			id: n.id,
-			caption: n.label,
-			color: KIND_COLOR[n.kind],
-			size: KIND_SIZE[n.kind],
-			selected: n.id === selectedId,
+		const keptEdges = payload.edges.filter(e => keptIds.has(e.from) && keptIds.has(e.to));
+		const { visibleNodes, visibleEdges, hiddenCounts, childCounts } = applyCollapseState(
+			kept,
+			keptEdges,
+			collapsedIds,
+		);
+
+		const nvlNodes: NvlNode[] = visibleNodes.map(n => {
+			const hidden = hiddenCounts.get(n.id) ?? 0;
+			const caption = hidden > 0 ? `${n.label} (+${hidden})` : n.label;
+			return {
+				id: n.id,
+				caption,
+				color: KIND_COLOR[n.kind],
+				size: hidden > 0 ? KIND_SIZE[n.kind] + 4 : KIND_SIZE[n.kind],
+				selected: n.id === selectedId,
+			};
+		});
+		const nvlRels: NvlRelationship[] = visibleEdges.map(e => ({
+			id: e.id,
+			from: e.from,
+			to: e.to,
+			caption: e.label,
 		}));
-		const nvlRels: NvlRelationship[] = payload.edges
-			.filter(e => keptIds.has(e.from) && keptIds.has(e.to))
-			.map(e => ({
-				id: e.id,
-				from: e.from,
-				to: e.to,
-				caption: e.label,
-			}));
-		return { nodes: kept, nvlNodes, nvlRels };
-	}, [payload, projectFilter, typeFilter, stateFilter, search, selectedId]);
+		return { nodes: visibleNodes, nvlNodes, nvlRels, hiddenCounts, childCounts };
+	}, [payload, projectFilter, typeFilter, stateFilter, search, selectedId, collapsedIds]);
 
 	const nodeMap = useMemo(() => new Map(filtered.nodes.map(n => [n.id, n])), [filtered.nodes]);
+
+	const toggleCollapse = useCallback((nodeId: string) => {
+		setCollapsedIds(prev => {
+			const next = new Set(prev);
+			if (next.has(nodeId)) {
+				next.delete(nodeId);
+			} else {
+				next.add(nodeId);
+			}
+			return next;
+		});
+	}, []);
+
+	const panBy = useCallback((dx: number, dy: number) => {
+		const nvl = nvlRef.current;
+		if (!nvl) {
+			return;
+		}
+		const { x, y } = nvl.getPan();
+		nvl.setPan(x + dx, y + dy);
+	}, []);
+
+	const zoomBy = useCallback((factor: number) => {
+		const nvl = nvlRef.current;
+		if (!nvl) {
+			return;
+		}
+		const target = nvl.getScale() * factor;
+		const clamped = Math.max(0.15, Math.min(4, target));
+		nvl.setZoom(clamped);
+	}, []);
+
+	const fitGraph = useCallback(() => {
+		const nvl = nvlRef.current;
+		if (!nvl || filtered.nvlNodes.length === 0) {
+			return;
+		}
+		const ids = filtered.nvlNodes.map(n => n.id);
+		nvl.fit(ids);
+	}, [filtered.nvlNodes]);
 
 	if (!payload) {
 		return <div className="wg-loading">{error ?? 'Building Work Graph…'}</div>;
 	}
 
 	const selectedNode = selectedId ? nodeMap.get(selectedId) : undefined;
+	const selectedChildCount = selectedNode ? (filtered.childCounts.get(selectedNode.id) ?? 0) : 0;
+	const selectedIsCollapsed = selectedNode ? collapsedIds.has(selectedNode.id) : false;
+	const selectedHiddenCount = selectedNode ? (filtered.hiddenCounts.get(selectedNode.id) ?? 0) : 0;
+	const cacheLabel = formatCachedLabel(payload.cachedAt, payload.offline);
 
 	const openNode = (node: WorkGraphNode) => {
 		if (node.kind === 'pullRequest' && node.prId) {
@@ -118,6 +310,39 @@ function WorkGraphApp() {
 			});
 		} else if (node.workItemId) {
 			void handler.postMessage({ command: 'graph.openWorkItem', args: { id: node.workItemId } });
+		}
+	};
+
+	const collapseAllParents = () => {
+		setCollapsedIds(new Set(filtered.childCounts.keys()));
+	};
+
+	const expandAllParents = () => {
+		setCollapsedIds(new Set());
+	};
+
+	const handleCanvasKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+		const pan = KEY_PAN_DELTA[e.key];
+		if (pan) {
+			e.preventDefault();
+			panBy(pan[0], pan[1]);
+			return;
+		}
+		if (e.key === '+' || e.key === '=') {
+			e.preventDefault();
+			zoomBy(1.2);
+		} else if (e.key === '-') {
+			e.preventDefault();
+			zoomBy(0.82);
+		}
+	};
+
+	const expandSelectedRemote = async (workItemId: number) => {
+		setExpanding(true);
+		try {
+			await handler.postMessage({ command: 'graph.expandNode', args: { id: workItemId } });
+		} finally {
+			setExpanding(false);
 		}
 	};
 
@@ -158,6 +383,18 @@ function WorkGraphApp() {
 					<option value="hierarchical">Hierarchical</option>
 					<option value="d3Force">Force-Directed</option>
 				</select>
+				<button type="button" className="secondary" onClick={collapseAllParents} title="Collapse all parent nodes">
+					Collapse All
+				</button>
+				<button
+					type="button"
+					className="secondary"
+					disabled={collapsedIds.size === 0}
+					onClick={expandAllParents}
+					title="Expand all collapsed nodes"
+				>
+					Expand All
+				</button>
 				{payload.focusWorkItemId ? (
 					<button
 						type="button"
@@ -171,9 +408,13 @@ function WorkGraphApp() {
 					type="button"
 					className="secondary"
 					onClick={() => void handler.postMessage({ command: 'graph.refresh' })}
+					title="Invalidate cache and fetch latest from Azure DevOps"
 				>
 					Refresh
 				</button>
+				{cacheLabel ? (
+					<span className={`wg-cache-pill ${payload.offline ? 'wg-cache-offline' : ''}`}>{cacheLabel}</span>
+				) : null}
 				<span className="wg-count">
 					{filtered.nvlNodes.length} nodes · {filtered.nvlRels.length} links
 				</span>
@@ -182,72 +423,61 @@ function WorkGraphApp() {
 			{error ? <div className="wg-error">{error}</div> : null}
 
 			<div className="wg-body">
-				<div className="wg-canvas">
+				<div className="wg-canvas" tabIndex={0} onKeyDown={handleCanvasKeyDown}>
 					{filtered.nvlNodes.length === 0 ? (
 						<div className="wg-empty">No matching nodes in scope.</div>
 					) : (
-						<InteractiveNvlWrapper
-							nodes={filtered.nvlNodes}
-							rels={filtered.nvlRels}
-							nvlOptions={{ layout, initialZoom: 1, renderer: 'canvas', allowDynamicMinZoom: true }}
-							mouseEventCallbacks={{
-								onZoomAndPan: true,
-								onDrag: true,
-								onNodeClick: n => setSelectedId(n.id),
-								onNodeDoubleClick: n => {
-									const target = nodeMap.get(n.id);
-									if (target) {
-										openNode(target);
-									}
-								},
-								onCanvasClick: () => setSelectedId(undefined),
-							}}
-						/>
+						<>
+							<InteractiveNvlWrapper
+								ref={nvlRef}
+								nodes={filtered.nvlNodes}
+								rels={filtered.nvlRels}
+								nvlOptions={{ layout, initialZoom: 1, renderer: 'canvas', allowDynamicMinZoom: true }}
+								mouseEventCallbacks={{
+									onPan: true,
+									onZoomAndPan: true,
+									onDrag: true,
+									onNodeClick: n => setSelectedId(n.id),
+									onNodeDoubleClick: n => {
+										const target = nodeMap.get(n.id);
+										if (target) {
+											openNode(target);
+										}
+									},
+									onCanvasClick: () => setSelectedId(undefined),
+								}}
+							/>
+							<ViewportControls
+								onZoom={zoomBy}
+								onFit={fitGraph}
+								onReset={() => nvlRef.current?.resetZoom()}
+								onPan={panBy}
+							/>
+						</>
 					)}
 				</div>
 
 				{selectedNode ? (
-					<aside className="wg-inspector">
-						<div className="wg-inspector-kind" style={{ backgroundColor: KIND_COLOR[selectedNode.kind] }}>
-							{selectedNode.workItemType ?? 'Pull Request'}
-						</div>
-						<h2>{selectedNode.title}</h2>
-						<dl className="wg-inspector-meta">
-							<dt>Project</dt>
-							<dd>{selectedNode.project || '—'}</dd>
-							{selectedNode.state ? (
-								<>
-									<dt>State</dt>
-									<dd>{selectedNode.state}</dd>
-								</>
-							) : null}
-							{selectedNode.assignedTo ? (
-								<>
-									<dt>Assigned To</dt>
-									<dd>{selectedNode.assignedTo}</dd>
-								</>
-							) : null}
-						</dl>
-						<div className="wg-inspector-actions">
-							<button type="button" onClick={() => openNode(selectedNode)}>
-								Open Detail
-							</button>
-							{selectedNode.workItemId ? (
-								<button
-									type="button"
-									className="secondary"
-									onClick={() =>
-										void handler.postMessage({
-											command: 'graph.focusWorkItem',
-											args: { id: selectedNode.workItemId },
-										})
-									}
-								>
-									Focus Neighborhood
-								</button>
-							) : null}
-						</div>
-					</aside>
+					<NodeInspector
+						node={selectedNode}
+						childCount={selectedChildCount}
+						isCollapsed={selectedIsCollapsed}
+						hiddenCount={selectedHiddenCount}
+						expanding={expanding}
+						onOpen={() => openNode(selectedNode)}
+						onToggleCollapse={() => toggleCollapse(selectedNode.id)}
+						onExpandRemote={() => {
+							if (selectedNode.workItemId) {
+								void expandSelectedRemote(selectedNode.workItemId);
+							}
+						}}
+						onFocus={() =>
+							void handler.postMessage({
+								command: 'graph.focusWorkItem',
+								args: { id: selectedNode.workItemId },
+							})
+						}
+					/>
 				) : null}
 			</div>
 

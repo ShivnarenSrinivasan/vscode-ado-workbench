@@ -16,6 +16,7 @@ import { IWorkItemTrackingApi } from 'azure-devops-node-api/WorkItemTrackingApi'
 import * as vscode from 'vscode';
 import { CredentialStore } from '../azdo/credentials';
 import { ProjectTeamEntry } from '../azdo/projectScope';
+import { LocalCache } from '../common/localCache';
 import Logger from '../common/logger';
 import { errorMessage } from '../common/utils';
 import { SETTINGS_NAMESPACE } from '../constants';
@@ -306,7 +307,22 @@ export class BoardsService {
 	private _statesCache = new Map<string, string[]>();
 	private _classificationCache = new Map<string, string[]>();
 
-	constructor(private readonly _credentialStore: CredentialStore) {}
+	constructor(
+		private readonly _credentialStore: CredentialStore,
+		private readonly _cache?: LocalCache,
+	) {}
+
+	public hasCachedData(): boolean {
+		return this._cache?.hasPrefix('boards:') ?? false;
+	}
+
+	private async cached<T>(key: string, fetcher: () => Promise<T | undefined>, forceRefresh?: boolean): Promise<T | undefined> {
+		if (!this._cache) {
+			return fetcher();
+		}
+		const res = await this._cache.getOrFetch(key, fetcher, { forceRefresh });
+		return res?.data;
+	}
 
 	private async getWitApi(): Promise<IWorkItemTrackingApi | undefined> {
 		const hub = await this._credentialStore.getAuthenticatedHub();
@@ -361,131 +377,174 @@ export class BoardsService {
 			.filter((s): s is WorkItemSummary => !!s);
 	}
 
-	public async queryWiql(wiql: string, project?: string, top = 100): Promise<WorkItemSummary[]> {
-		try {
-			const wit = await this.getWitApi();
-			if (!wit) {
-				return [];
-			}
-			const teamContext = project ? { project } : undefined;
-			const result = await wit.queryByWiql({ query: wiql }, teamContext, false, top);
-			const ids = (result?.workItems ?? [])
-				.map(w => w.id)
-				.filter((id): id is number => typeof id === 'number');
-			return await this.fetchSummariesByIds(wit, ids);
-		} catch (e) {
-			Logger.appendLine(`WIQL query failed: ${errorMessage(e)}`, BoardsService.ID);
-			return [];
-		}
+	public async queryWiql(wiql: string, project?: string, top = 100, forceRefresh = false): Promise<WorkItemSummary[]> {
+		const key = `boards:wiql:${project ?? '*'}:${top}:${wiql}`;
+		const res = await this.cached(
+			key,
+			async () => {
+				try {
+					const wit = await this.getWitApi();
+					if (!wit) {
+						return;
+					}
+					const teamContext = project ? { project } : undefined;
+					const result = await wit.queryByWiql({ query: wiql }, teamContext, false, top);
+					const ids = (result?.workItems ?? [])
+						.map(w => w.id)
+						.filter((id): id is number => typeof id === 'number');
+					return await this.fetchSummariesByIds(wit, ids);
+				} catch (e) {
+					Logger.appendLine(`WIQL query failed: ${errorMessage(e)}`, BoardsService.ID);
+					return;
+				}
+			},
+			forceRefresh,
+		);
+		return res ?? [];
 	}
 
-	public async getAssignedToMe(projects: string[]): Promise<WorkItemSummary[]> {
+	public async getAssignedToMe(projects: string[], forceRefresh = false): Promise<WorkItemSummary[]> {
 		const quotedProjects = projects.map(p => `'${p.replaceAll("'", "''")}'`).join(', ');
 		const projectFilter = projects.length > 0 ? ` AND [System.TeamProject] IN (${quotedProjects})` : '';
 		const wiql =
 			`SELECT [System.Id] FROM WorkItems ` +
 			`WHERE [System.AssignedTo] = @Me AND [System.State] <> 'Closed' AND [System.State] <> 'Done' AND [System.State] <> 'Removed'${projectFilter} ` +
 			`ORDER BY [System.ChangedDate] DESC`;
-		return this.queryWiql(wiql, undefined, 100);
+		return this.queryWiql(wiql, undefined, 100, forceRefresh);
 	}
 
-	public async getRecentWorkItems(projects: string[]): Promise<WorkItemSummary[]> {
-		try {
-			const wit = await this.getWitApi();
-			if (!wit) {
-				return [];
-			}
-			const recent = (await wit.getRecentActivityData()) ?? [];
-			const allowed = new Set(projects.map(p => p.toLowerCase()));
-			return recent
-				.filter(r => typeof r.id === 'number')
-				.filter(r => allowed.size === 0 || (r.teamProject && allowed.has(r.teamProject.toLowerCase())))
-				.slice(0, 50)
-				.map(r => ({
-					id: r.id!,
-					title: r.title ?? '',
-					workItemType: r.workItemType ?? 'Work Item',
-					state: r.state ?? '',
-					project: r.teamProject ?? '',
-					assignedTo: extractIdentityName(r.assignedTo),
-					tags: [],
-					changedDate: r.changedDate ? String(r.changedDate) : undefined,
-					url: this.buildWebUrl(r.teamProject ?? '', r.id!),
-				}));
-		} catch (e) {
-			Logger.appendLine(`Failed to fetch recent work items: ${errorMessage(e)}`, BoardsService.ID);
-			return [];
-		}
-	}
-
-	public async getCurrentSprintWorkItems(entry: ProjectTeamEntry): Promise<{ sprintName?: string; items: WorkItemSummary[] }> {
-		try {
-			const hub = await this._credentialStore.getAuthenticatedHub();
-			const workApi = await hub?.getWorkApi();
-			const wit = await hub?.getWorkItemTrackingApi();
-			if (!workApi || !wit) {
-				return { items: [] };
-			}
-			const teamContext = { project: entry.project, team: entry.team };
-			const iterations = (await workApi.getTeamIterations(teamContext, 'current')) ?? [];
-			const current = iterations[0];
-			if (!current?.id) {
-				return { items: [] };
-			}
-			const iterItems = await workApi.getIterationWorkItems(teamContext, current.id);
-			const relations = iterItems?.workItemRelations ?? [];
-			const idSet = new Set<number>();
-			for (const rel of relations) {
-				if (rel.target?.id) {
-					idSet.add(rel.target.id);
+	public async getRecentWorkItems(projects: string[], forceRefresh = false): Promise<WorkItemSummary[]> {
+		const key = `boards:recent:${projects.join(',').toLowerCase()}`;
+		const res = await this.cached(
+			key,
+			async () => {
+				try {
+					const wit = await this.getWitApi();
+					if (!wit) {
+						return;
+					}
+					const recent = (await wit.getRecentActivityData()) ?? [];
+					const allowed = new Set(projects.map(p => p.toLowerCase()));
+					return recent
+						.filter(r => typeof r.id === 'number')
+						.filter(r => allowed.size === 0 || (r.teamProject && allowed.has(r.teamProject.toLowerCase())))
+						.slice(0, 50)
+						.map(r => ({
+							id: r.id!,
+							title: r.title ?? '',
+							workItemType: r.workItemType ?? 'Work Item',
+							state: r.state ?? '',
+							project: r.teamProject ?? '',
+							assignedTo: extractIdentityName(r.assignedTo),
+							tags: [],
+							changedDate: r.changedDate ? String(r.changedDate) : undefined,
+							url: this.buildWebUrl(r.teamProject ?? '', r.id!),
+						}));
+				} catch (e) {
+					Logger.appendLine(`Failed to fetch recent work items: ${errorMessage(e)}`, BoardsService.ID);
+					return;
 				}
-			}
-			const items = await this.fetchSummariesByIds(wit, [...idSet]);
-			return { sprintName: current.name, items };
-		} catch (e) {
-			Logger.appendLine(`Failed to load current sprint for '${entry.project}': ${errorMessage(e)}`, BoardsService.ID);
-			return { items: [] };
-		}
+			},
+			forceRefresh,
+		);
+		return res ?? [];
 	}
 
-	public async getSavedQueryFolders(project: string): Promise<QueryHierarchyItem[]> {
-		try {
-			const wit = await this.getWitApi();
-			if (!wit) {
-				return [];
-			}
-			return (await wit.getQueries(project, QueryExpand.Minimal, 2)) ?? [];
-		} catch (e) {
-			Logger.appendLine(`Failed to load saved queries for '${project}': ${errorMessage(e)}`, BoardsService.ID);
-			return [];
-		}
+	public async getCurrentSprintWorkItems(
+		entry: ProjectTeamEntry,
+		forceRefresh = false,
+	): Promise<{ sprintName?: string; items: WorkItemSummary[] }> {
+		const key = `boards:sprint:${entry.project.toLowerCase()}:${(entry.team ?? '').toLowerCase()}`;
+		const res = await this.cached(
+			key,
+			async () => {
+				try {
+					const hub = await this._credentialStore.getAuthenticatedHub();
+					const workApi = await hub?.getWorkApi();
+					const wit = await hub?.getWorkItemTrackingApi();
+					if (!workApi || !wit) {
+						return;
+					}
+					const teamContext = { project: entry.project, team: entry.team };
+					const iterations = (await workApi.getTeamIterations(teamContext, 'current')) ?? [];
+					const current = iterations[0];
+					if (!current?.id) {
+						return { items: [] };
+					}
+					const iterItems = await workApi.getIterationWorkItems(teamContext, current.id);
+					const relations = iterItems?.workItemRelations ?? [];
+					const idSet = new Set<number>();
+					for (const rel of relations) {
+						if (rel.target?.id) {
+							idSet.add(rel.target.id);
+						}
+					}
+					const items = await this.fetchSummariesByIds(wit, [...idSet]);
+					return { sprintName: current.name, items };
+				} catch (e) {
+					Logger.appendLine(`Failed to load current sprint for '${entry.project}': ${errorMessage(e)}`, BoardsService.ID);
+					return;
+				}
+			},
+			forceRefresh,
+		);
+		return res ?? { items: [] };
 	}
 
-	public async runSavedQuery(project: string, queryId: string): Promise<WorkItemSummary[]> {
-		try {
-			const wit = await this.getWitApi();
-			if (!wit) {
-				return [];
-			}
-			const res = await wit.queryById(queryId, { project }, false, 100);
-			const idSet = new Set<number>();
-			const workItems = res?.workItems ?? [];
-			for (const w of workItems) {
-				if (w.id) {
-					idSet.add(w.id);
+	public async getSavedQueryFolders(project: string, forceRefresh = false): Promise<QueryHierarchyItem[]> {
+		const key = `boards:savedFolders:${project.toLowerCase()}`;
+		const res = await this.cached(
+			key,
+			async () => {
+				try {
+					const wit = await this.getWitApi();
+					if (!wit) {
+						return;
+					}
+					return (await wit.getQueries(project, QueryExpand.Minimal, 2)) ?? [];
+				} catch (e) {
+					Logger.appendLine(`Failed to load saved queries for '${project}': ${errorMessage(e)}`, BoardsService.ID);
+					return;
 				}
-			}
-			const rels = res?.workItemRelations ?? [];
-			for (const rel of rels) {
-				if (rel.target?.id) {
-					idSet.add(rel.target.id);
+			},
+			forceRefresh,
+		);
+		return res ?? [];
+	}
+
+	public async runSavedQuery(project: string, queryId: string, forceRefresh = false): Promise<WorkItemSummary[]> {
+		const key = `boards:savedQuery:${project.toLowerCase()}:${queryId}`;
+		const res = await this.cached(
+			key,
+			async () => {
+				try {
+					const wit = await this.getWitApi();
+					if (!wit) {
+						return;
+					}
+					const res = await wit.queryById(queryId, { project }, false, 100);
+					const idSet = new Set<number>();
+					const workItems = res?.workItems ?? [];
+					for (const w of workItems) {
+						if (w.id) {
+							idSet.add(w.id);
+						}
+					}
+					const rels = res?.workItemRelations ?? [];
+					for (const rel of rels) {
+						if (rel.target?.id) {
+							idSet.add(rel.target.id);
+						}
+					}
+					return await this.fetchSummariesByIds(wit, [...idSet]);
+				} catch (e) {
+					Logger.appendLine(`Failed to run saved query '${queryId}': ${errorMessage(e)}`, BoardsService.ID);
+					return;
 				}
-			}
-			return await this.fetchSummariesByIds(wit, [...idSet]);
-		} catch (e) {
-			Logger.appendLine(`Failed to run saved query '${queryId}': ${errorMessage(e)}`, BoardsService.ID);
-			return [];
-		}
+			},
+			forceRefresh,
+		);
+		return res ?? [];
 	}
 
 	public getCustomQueries(): CustomBoardsQuery[] {
@@ -575,7 +634,11 @@ export class BoardsService {
 		return relations;
 	}
 
-	public async getWorkItemDetail(id: number): Promise<WorkItemDetailPayload | undefined> {
+	public async getWorkItemDetail(id: number, forceRefresh = false): Promise<WorkItemDetailPayload | undefined> {
+		return this.cached(`boards:detail:${id}`, () => this.fetchWorkItemDetailFromServer(id), forceRefresh);
+	}
+
+	private async fetchWorkItemDetailFromServer(id: number): Promise<WorkItemDetailPayload | undefined> {
 		const wit = await this.getWitApi();
 		if (!wit) {
 			return undefined;
@@ -655,7 +718,9 @@ export class BoardsService {
 		const doc: JsonPatchDocument = [
 			{ op: Operation.Add, path: '/fields/System.Title', value: title },
 		];
-		return wit.createWorkItem({}, doc, project, type, false, false, false, WorkItemExpand.All);
+		const created = await wit.createWorkItem({}, doc, project, type, false, false, false, WorkItemExpand.All);
+		await this._cache?.invalidatePrefix('boards:');
+		return created;
 	}
 
 	public async updateWorkItemFields(id: number, updates: WorkItemFieldUpdate): Promise<WorkItem | undefined> {
@@ -701,7 +766,9 @@ export class BoardsService {
 		if (ops.length === 0) {
 			return undefined;
 		}
-		return wit.updateWorkItem({}, ops, id);
+		const updated = await wit.updateWorkItem({}, ops, id);
+		await this._cache?.invalidate(`boards:detail:${id}`);
+		return updated;
 	}
 
 	public async addComment(project: string, workItemId: number, text: string): Promise<WorkItemCommentSummary | undefined> {
@@ -713,6 +780,7 @@ export class BoardsService {
 		if (!created) {
 			return undefined;
 		}
+		await this._cache?.invalidate(`boards:detail:${workItemId}`);
 		return {
 			id: created.id ?? 0,
 			text: created.text ?? text,

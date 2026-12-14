@@ -20,6 +20,7 @@ import { BoardsTreeDataProvider } from './boards/boardsTreeDataProvider';
 import { registerBoardsCommands } from './boards/commands';
 import { registerCommands } from './commands';
 import { parsePullRequestDeepLink, PullRequestDeepLinkParams } from './common/deepLink';
+import { LocalCache } from './common/localCache';
 import { LocalStorageService } from './common/localStorageService';
 import Logger from './common/logger';
 import * as PersistentState from './common/persistentState';
@@ -417,10 +418,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<GitApi
 	const userManager = new AzdoUserManager(credentialStore, telemetry);
 	context.subscriptions.push(userManager);
 
+	const localCache = new LocalCache(context.workspaceState);
+
 	const projectScope = new ProjectScopeService(credentialStore, apiImpl, context.workspaceState);
 	context.subscriptions.push(projectScope);
 
-	const boardsService = new BoardsService(credentialStore);
+	const boardsService = new BoardsService(credentialStore, localCache);
 	const boardsTree = new BoardsTreeDataProvider(boardsService, projectScope, credentialStore);
 	context.subscriptions.push(boardsTree);
 
@@ -466,9 +469,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<GitApi
 		userManager,
 		apiImpl,
 		openLinkedPullRequest,
+		localCache,
 	);
 
-	const pipelinesService = new PipelinesService(credentialStore, projectScope, context.globalState);
+	const pipelinesService = new PipelinesService(credentialStore, projectScope, context.globalState, localCache);
 	const pipelineLogProvider = new PipelineLogContentProvider(pipelinesService);
 	context.subscriptions.push(
 		vscode.workspace.registerTextDocumentContentProvider(URI_SCHEME_PIPELINE_LOG, pipelineLogProvider),
@@ -482,6 +486,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<GitApi
 			await credentialStore.forceAuthentication();
 		}),
 		vscode.commands.registerCommand('adoWorkbench.signout', async () => {
+			await localCache.clear();
 			await credentialStore.logout();
 		}),
 	);

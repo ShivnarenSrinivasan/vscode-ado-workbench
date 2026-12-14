@@ -78,9 +78,9 @@ export class WorkItemDetailPanel extends WebviewBase {
 		this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
 	}
 
-	public async refresh(): Promise<void> {
+	public async refresh(forceRefresh = false): Promise<void> {
 		try {
-			const detail = await this._boardsService.getWorkItemDetail(this._workItemId);
+			const detail = await this._boardsService.getWorkItemDetail(this._workItemId, forceRefresh);
 			if (!detail) {
 				await this._postMessage({ command: 'workItem.error', message: `Work Item #${this._workItemId} not found.` });
 				return;
@@ -101,7 +101,7 @@ export class WorkItemDetailPanel extends WebviewBase {
 
 		const handlers: Record<string, (msg: IRequestMessage<any>) => Promise<any>> = {
 			'workItem.refresh': async msg => {
-				await this.refresh();
+				await this.refresh(true);
 				return this._replyMessage(msg, { ok: true });
 			},
 			'workItem.updateFields': msg => this.handleUpdateFields(msg),

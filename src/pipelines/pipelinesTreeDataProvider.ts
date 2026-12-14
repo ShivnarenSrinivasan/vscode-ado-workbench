@@ -97,6 +97,7 @@ export class PipelinesTreeDataProvider implements vscode.TreeDataProvider<Pipeli
 	private _view: vscode.TreeView<PipelinesTreeElement>;
 	private _workspaceReposOnly = true;
 	private _cachedPipelines: PipelineSummary[] | undefined;
+	private _forceNextRefresh = false;
 	private _activeRunPollTimer: ReturnType<typeof setTimeout> | undefined;
 	private _hasExpandedActiveRun = false;
 	private _disposables: vscode.Disposable[] = [];
@@ -150,13 +151,17 @@ export class PipelinesTreeDataProvider implements vscode.TreeDataProvider<Pipeli
 			.get<number>('pipelines.pollIntervalSeconds', 10);
 		this._activeRunPollTimer = setTimeout(() => {
 			this._hasExpandedActiveRun = false;
+			this._forceNextRefresh = true;
 			this._onDidChangeTreeData.fire();
 		}, Math.max(5, seconds) * 1000);
 	}
 
-	public refresh(element?: PipelinesTreeElement): void {
+	public refresh(element?: PipelinesTreeElement, force = true): void {
 		clearTimeout(this._activeRunPollTimer);
 		this._hasExpandedActiveRun = false;
+		if (force) {
+			this._forceNextRefresh = true;
+		}
 		if (!element) {
 			this._cachedPipelines = undefined;
 		}
@@ -239,9 +244,9 @@ export class PipelinesTreeDataProvider implements vscode.TreeDataProvider<Pipeli
 		return msg;
 	}
 
-	private async loadPipelines(projects: string[]): Promise<PipelineSummary[]> {
-		if (!this._cachedPipelines) {
-			this._cachedPipelines = await this._pipelinesService.listPipelines(projects, this._workspaceReposOnly);
+	private async loadPipelines(projects: string[], force: boolean): Promise<PipelineSummary[]> {
+		if (force || !this._cachedPipelines) {
+			this._cachedPipelines = await this._pipelinesService.listPipelines(projects, this._workspaceReposOnly, force);
 		}
 		return this._cachedPipelines;
 	}
@@ -250,22 +255,23 @@ export class PipelinesTreeDataProvider implements vscode.TreeDataProvider<Pipeli
 		kind: PipelinesCategoryNode['kind'],
 		projects: string[],
 		multiProject: boolean,
+		force: boolean,
 	): Promise<PipelinesTreeElement[]> {
 		if (kind === 'starred') {
-			const all = await this._pipelinesService.listPipelines(projects, false);
+			const all = await this._pipelinesService.listPipelines(projects, false, force);
 			const starred = all.filter(p => p.starred);
 			return starred.length > 0
 				? starred.map(p => new PipelineTreeNode(p, multiProject))
 				: [new PipelinesMessageNode('No starred pipelines yet')];
 		}
 		if (kind === 'myRecentRuns') {
-			const runs = await this._pipelinesService.listMyRecentRuns(projects);
+			const runs = await this._pipelinesService.listMyRecentRuns(projects, force);
 			this.trackActiveRuns(runs);
 			return runs.length > 0
 				? runs.map(r => new PipelineRunTreeNode(r, true))
 				: [new PipelinesMessageNode('No recent runs requested by you')];
 		}
-		const list = await this.loadPipelines(projects);
+		const list = await this.loadPipelines(projects, force);
 		return list.length > 0
 			? list.map(p => new PipelineTreeNode(p, multiProject))
 			: [new PipelinesMessageNode('No pipelines found (try toggling All Pipelines)')];
@@ -280,7 +286,8 @@ export class PipelinesTreeDataProvider implements vscode.TreeDataProvider<Pipeli
 	}
 
 	public async getChildren(element?: PipelinesTreeElement): Promise<PipelinesTreeElement[]> {
-		if (!this._credentialStore.isAuthenticated()) {
+		const isAuth = this._credentialStore.isAuthenticated();
+		if (!isAuth && !this._pipelinesService.hasCachedData()) {
 			return [
 				new PipelinesMessageNode('Sign in to Azure DevOps to view Pipelines', {
 					command: 'adoWorkbench.signin',
@@ -299,18 +306,34 @@ export class PipelinesTreeDataProvider implements vscode.TreeDataProvider<Pipeli
 					}),
 				];
 			}
-			return [
+			const categories: PipelinesTreeElement[] = [
 				new PipelinesCategoryNode('starred', 'Starred', 'star-full'),
 				new PipelinesCategoryNode('myRecentRuns', 'My Recent Runs', 'history'),
 				new PipelinesCategoryNode('pipelines', 'Pipelines', 'rocket'),
 			];
+			if (!isAuth) {
+				return [
+					new PipelinesMessageNode('Offline — showing cached Pipelines (click to sign in)', {
+						command: 'adoWorkbench.signin',
+						title: 'Sign in',
+					}),
+					...categories,
+				];
+			}
+			return categories;
 		}
 
+		const force = this._forceNextRefresh;
+		this._forceNextRefresh = false;
 		if (element instanceof PipelinesCategoryNode) {
-			return this.getCategoryChildren(element.kind, projects, projects.length > 1);
+			return this.getCategoryChildren(element.kind, projects, projects.length > 1, force);
 		}
 		if (element instanceof PipelineTreeNode) {
-			const runs = await this._pipelinesService.listRunsForPipeline(element.pipeline.project, element.pipeline.id);
+			const runs = await this._pipelinesService.listRunsForPipeline(
+				element.pipeline.project,
+				element.pipeline.id,
+				force,
+			);
 			this.trackActiveRuns(runs);
 			return runs.length > 0
 				? runs.map(r => new PipelineRunTreeNode(r, false))
@@ -318,7 +341,11 @@ export class PipelinesTreeDataProvider implements vscode.TreeDataProvider<Pipeli
 		}
 		if (element instanceof PipelineRunTreeNode) {
 			this.trackActiveRuns([element.run]);
-			const stages = await this._pipelinesService.getRunTimeline(element.run.project, element.run.id);
+			const stages = await this._pipelinesService.getRunTimeline(
+				element.run.project,
+				element.run.id,
+				force || isRunActive(element.run.status),
+			);
 			return stages.length > 0
 				? stages.map(s => new PipelineStepTreeNode(element.run.project, element.run.id, s))
 				: [new PipelinesMessageNode('No timeline records yet')];

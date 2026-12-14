@@ -14,6 +14,7 @@ import { IGit } from '../api/api';
 import { CredentialStore } from '../azdo/credentials';
 import { ProjectScopeService } from '../azdo/projectScope';
 import { AzdoUserManager } from '../azdo/userManager';
+import { LocalCache } from '../common/localCache';
 import { errorMessage } from '../common/utils';
 
 export function registerBoardsCommands(
@@ -25,8 +26,9 @@ export function registerBoardsCommands(
 	userManager: AzdoUserManager,
 	gitApi: IGit,
 	openPullRequest?: (prId: number, repoId?: string, projectId?: string) => Promise<boolean>,
+	localCache?: LocalCache,
 ): void {
-	const workGraphService = new WorkGraphService(credentialStore, boardsService);
+	const workGraphService = new WorkGraphService(credentialStore, boardsService, localCache);
 
 	const panelCallbacks: WorkItemPanelCallbacks = {
 		onDidMutateWorkItem: () => boardsTree.refresh(),

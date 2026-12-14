@@ -80,12 +80,12 @@ export class PipelineRunPanel extends WebviewBase {
 		const seconds = vscode.workspace
 			.getConfiguration(SETTINGS_NAMESPACE)
 			.get<number>('pipelines.pollIntervalSeconds', 10);
-		this._pollTimer = setTimeout(() => void this.refresh(), Math.max(5, seconds) * 1000);
+		this._pollTimer = setTimeout(() => void this.refresh(true), Math.max(5, seconds) * 1000);
 	}
 
-	public async refresh(): Promise<void> {
+	public async refresh(forceRefresh = false): Promise<void> {
 		try {
-			const detail = await this._pipelinesService.getRunDetail(this._project, this._runId);
+			const detail = await this._pipelinesService.getRunDetail(this._project, this._runId, forceRefresh);
 			if (!detail) {
 				await this._postMessage({ command: 'run.error', message: `Pipeline Run #${this._runId} not found.` });
 				return;
@@ -107,7 +107,7 @@ export class PipelineRunPanel extends WebviewBase {
 
 		const handlers: Record<string, (msg: IRequestMessage<any>) => Promise<any>> = {
 			'run.refresh': async msg => {
-				await this.refresh();
+				await this.refresh(true);
 				return this._replyMessage(msg, { ok: true });
 			},
 			'run.openStepLog': msg => this.handleOpenStepLog(msg),

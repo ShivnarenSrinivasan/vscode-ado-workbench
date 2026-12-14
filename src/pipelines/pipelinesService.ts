@@ -18,6 +18,7 @@ import { PipelineFavoritesStore } from './favoritesApi';
 import { PipelineMetadata, resolvePipelineMetadata } from './yamlMetadata';
 import { CredentialStore } from '../azdo/credentials';
 import { ProjectScopeService } from '../azdo/projectScope';
+import { LocalCache } from '../common/localCache';
 import Logger from '../common/logger';
 import { errorMessage } from '../common/utils';
 import { SETTINGS_NAMESPACE } from '../constants';
@@ -163,8 +164,21 @@ export class PipelinesService {
 		private readonly _credentialStore: CredentialStore,
 		private readonly _projectScope: ProjectScopeService,
 		globalState: vscode.Memento,
+		private readonly _cache?: LocalCache,
 	) {
 		this._favorites = new PipelineFavoritesStore(globalState);
+	}
+
+	public hasCachedData(): boolean {
+		return this._cache?.hasPrefix('pipelines:') ?? false;
+	}
+
+	private async cached<T>(key: string, fetcher: () => Promise<T | undefined>, forceRefresh?: boolean): Promise<T | undefined> {
+		if (!this._cache) {
+			return fetcher();
+		}
+		const res = await this._cache.getOrFetch(key, fetcher, { forceRefresh });
+		return res?.data;
 	}
 
 	private buildRunWebUrl(project: string, runId: number, rawUrl?: string): string {
@@ -258,183 +272,253 @@ export class PipelinesService {
 		return summaries;
 	}
 
-	public async listPipelines(projects: string[], workspaceReposOnly: boolean): Promise<PipelineSummary[]> {
-		const hub = await this._credentialStore.getAuthenticatedHub();
-		const buildApi = await hub?.getBuildApi();
-		if (!hub || !buildApi || projects.length === 0) {
+	public async listPipelines(
+		projects: string[],
+		workspaceReposOnly: boolean,
+		forceRefresh = false,
+	): Promise<PipelineSummary[]> {
+		if (projects.length === 0) {
 			return [];
 		}
+		const key = `pipelines:list:${workspaceReposOnly ? 'ws' : 'all'}:${projects.join(',').toLowerCase()}`;
+		const items = await this.cached(
+			key,
+			async () => {
+				const hub = await this._credentialStore.getAuthenticatedHub();
+				const buildApi = await hub?.getBuildApi();
+				if (!hub || !buildApi) {
+					return;
+				}
+				await this._favorites.syncFromServer(hub.connection, hub.orgUrl);
+				const workspaceRepos = this._projectScope.getWorkspaceRepos();
+				const repoSet = new Set(workspaceRepos.map(r => `${r.project.toLowerCase()}/${r.repoName.toLowerCase()}`));
 
-		await this._favorites.syncFromServer(hub.connection, hub.orgUrl);
-		const workspaceRepos = this._projectScope.getWorkspaceRepos();
-		const repoSet = new Set(workspaceRepos.map(r => `${r.project.toLowerCase()}/${r.repoName.toLowerCase()}`));
-
-		const summaries: PipelineSummary[] = [];
-		for (const project of projects) {
-			try {
-				const defs =
-					(await buildApi.getDefinitions(
-						project,
-						undefined,
-						undefined,
-						undefined,
-						DefinitionQueryOrder.DefinitionNameAscending,
-						200,
-						undefined,
-						undefined,
-						undefined,
-						undefined,
-						undefined,
-						undefined,
-						true,
-					)) ?? [];
-				const mapped = await this.mapProjectDefinitions(
-					project,
-					hub.orgUrl,
-					defs as BuildDefinition[],
-					workspaceReposOnly,
-					repoSet,
-				);
-				summaries.push(...mapped);
-			} catch (e) {
-				Logger.appendLine(`Failed to list pipelines for '${project}': ${errorMessage(e)}`, PipelinesService.ID);
-			}
-		}
-
-		return summaries;
+				const summaries: PipelineSummary[] = [];
+				for (const project of projects) {
+					try {
+						const defs =
+							(await buildApi.getDefinitions(
+								project,
+								undefined,
+								undefined,
+								undefined,
+								DefinitionQueryOrder.DefinitionNameAscending,
+								200,
+								undefined,
+								undefined,
+								undefined,
+								undefined,
+								undefined,
+								undefined,
+								true,
+							)) ?? [];
+						const mapped = await this.mapProjectDefinitions(
+							project,
+							hub.orgUrl,
+							defs as BuildDefinition[],
+							workspaceReposOnly,
+							repoSet,
+						);
+						summaries.push(...mapped);
+					} catch (e) {
+						Logger.appendLine(`Failed to list pipelines for '${project}': ${errorMessage(e)}`, PipelinesService.ID);
+					}
+				}
+				return summaries;
+			},
+			forceRefresh,
+		);
+		// Re-hydrate localYamlUri from current workspace repos so cached entries have live vscode.Uri instances.
+		return (items ?? []).map(p => ({
+			...p,
+			localYamlUri: this.findLocalYamlUri(p.project, p.repoName, p.yamlFilename),
+		}));
 	}
 
-	public async listRunsForPipeline(project: string, definitionId: number): Promise<PipelineRunSummary[]> {
+	public async listRunsForPipeline(
+		project: string,
+		definitionId: number,
+		forceRefresh = false,
+	): Promise<PipelineRunSummary[]> {
 		const top = vscode.workspace.getConfiguration(SETTINGS_NAMESPACE).get<number>('pipelines.runsPerPipeline', 10);
-		try {
-			const hub = await this._credentialStore.getAuthenticatedHub();
-			const buildApi = await hub?.getBuildApi();
-			const builds =
-				(await buildApi?.getBuilds(
-					project,
-					[definitionId],
-					undefined,
-					undefined,
-					undefined,
-					undefined,
-					undefined,
-					undefined,
-					undefined,
-					undefined,
-					undefined,
-					undefined,
-					top,
-					undefined,
-					undefined,
-					undefined,
-					BuildQueryOrder.QueueTimeDescending,
-				)) ?? [];
-			return builds.map(b => this.toRunSummary(b, project)).filter((r): r is PipelineRunSummary => !!r);
-		} catch (e) {
-			Logger.appendLine(`Failed to list runs for pipeline ${definitionId}: ${errorMessage(e)}`, PipelinesService.ID);
-			return [];
-		}
+		const key = `pipelines:runs:${project.toLowerCase()}:${definitionId}:${top}`;
+		const res = await this.cached(
+			key,
+			async () => {
+				try {
+					const hub = await this._credentialStore.getAuthenticatedHub();
+					const buildApi = await hub?.getBuildApi();
+					if (!buildApi) {
+						return;
+					}
+					const builds =
+						(await buildApi.getBuilds(
+							project,
+							[definitionId],
+							undefined,
+							undefined,
+							undefined,
+							undefined,
+							undefined,
+							undefined,
+							undefined,
+							undefined,
+							undefined,
+							undefined,
+							top,
+							undefined,
+							undefined,
+							undefined,
+							BuildQueryOrder.QueueTimeDescending,
+						)) ?? [];
+					return builds.map(b => this.toRunSummary(b, project)).filter((r): r is PipelineRunSummary => !!r);
+				} catch (e) {
+					Logger.appendLine(`Failed to list runs for pipeline ${definitionId}: ${errorMessage(e)}`, PipelinesService.ID);
+					return;
+				}
+			},
+			forceRefresh,
+		);
+		return res ?? [];
 	}
 
-	public async listMyRecentRuns(projects: string[]): Promise<PipelineRunSummary[]> {
-		const hub = await this._credentialStore.getAuthenticatedHub();
-		const buildApi = await hub?.getBuildApi();
-		const user = this._credentialStore.getAuthenticatedUser();
-		const requestedFor = user?.providerDisplayName ?? user?.customDisplayName;
-		if (!buildApi || !requestedFor) {
-			return [];
-		}
-
-		const all: PipelineRunSummary[] = [];
-		for (const project of projects) {
-			try {
-				const builds =
-					(await buildApi.getBuilds(
-						project,
-						undefined,
-						undefined,
-						undefined,
-						undefined,
-						undefined,
-						requestedFor,
-						undefined,
-						undefined,
-						undefined,
-						undefined,
-						undefined,
-						10,
-						undefined,
-						undefined,
-						undefined,
-						BuildQueryOrder.QueueTimeDescending,
-					)) ?? [];
-				all.push(...builds.map(b => this.toRunSummary(b, project)).filter((r): r is PipelineRunSummary => !!r));
-			} catch (e) {
-				Logger.appendLine(`Failed to list my recent runs for '${project}': ${errorMessage(e)}`, PipelinesService.ID);
-			}
-		}
-		return all
-			.toSorted((a, b) => (b.queueTime ?? '').localeCompare(a.queueTime ?? ''))
-			.slice(0, 15);
+	public async listMyRecentRuns(projects: string[], forceRefresh = false): Promise<PipelineRunSummary[]> {
+		const key = `pipelines:myRuns:${projects.join(',').toLowerCase()}`;
+		const res = await this.cached(
+			key,
+			async () => {
+				const hub = await this._credentialStore.getAuthenticatedHub();
+				const buildApi = await hub?.getBuildApi();
+				const user = this._credentialStore.getAuthenticatedUser();
+				const requestedFor = user?.providerDisplayName ?? user?.customDisplayName;
+				if (!buildApi || !requestedFor) {
+					return;
+				}
+				const all: PipelineRunSummary[] = [];
+				for (const project of projects) {
+					try {
+						const builds =
+							(await buildApi.getBuilds(
+								project,
+								undefined,
+								undefined,
+								undefined,
+								undefined,
+								undefined,
+								requestedFor,
+								undefined,
+								undefined,
+								undefined,
+								undefined,
+								undefined,
+								10,
+								undefined,
+								undefined,
+								undefined,
+								BuildQueryOrder.QueueTimeDescending,
+							)) ?? [];
+						all.push(...builds.map(b => this.toRunSummary(b, project)).filter((r): r is PipelineRunSummary => !!r));
+					} catch (e) {
+						Logger.appendLine(`Failed to list my recent runs for '${project}': ${errorMessage(e)}`, PipelinesService.ID);
+					}
+				}
+				return all.toSorted((a, b) => (b.queueTime ?? '').localeCompare(a.queueTime ?? '')).slice(0, 15);
+			},
+			forceRefresh,
+		);
+		return res ?? [];
 	}
 
-	public async getRunTimeline(project: string, runId: number): Promise<PipelineStepNode[]> {
-		try {
-			const hub = await this._credentialStore.getAuthenticatedHub();
-			const buildApi = await hub?.getBuildApi();
-			const timeline = await buildApi?.getBuildTimeline(project, runId);
-			return buildTimelineHierarchy(timeline?.records ?? []);
-		} catch (e) {
-			Logger.appendLine(`Failed to load timeline for run #${runId}: ${errorMessage(e)}`, PipelinesService.ID);
-			return [];
-		}
+	public async getRunTimeline(project: string, runId: number, forceRefresh = false): Promise<PipelineStepNode[]> {
+		const key = `pipelines:timeline:${project.toLowerCase()}:${runId}`;
+		const res = await this.cached(
+			key,
+			async () => {
+				try {
+					const hub = await this._credentialStore.getAuthenticatedHub();
+					const buildApi = await hub?.getBuildApi();
+					if (!buildApi) {
+						return;
+					}
+					const timeline = await buildApi.getBuildTimeline(project, runId);
+					return buildTimelineHierarchy(timeline?.records ?? []);
+				} catch (e) {
+					Logger.appendLine(`Failed to load timeline for run #${runId}: ${errorMessage(e)}`, PipelinesService.ID);
+					return;
+				}
+			},
+			forceRefresh,
+		);
+		return res ?? [];
 	}
 
-	public async getRunDetail(project: string, runId: number): Promise<PipelineRunDetailPayload | undefined> {
-		const hub = await this._credentialStore.getAuthenticatedHub();
-		const buildApi = await hub?.getBuildApi();
-		if (!buildApi) {
-			return undefined;
-		}
-		const build = await buildApi.getBuild(project, runId);
-		const run = build ? this.toRunSummary(build, project) : undefined;
-		if (!run) {
-			return undefined;
-		}
+	public async getRunDetail(
+		project: string,
+		runId: number,
+		forceRefresh = false,
+	): Promise<PipelineRunDetailPayload | undefined> {
+		const key = `pipelines:detail:${project.toLowerCase()}:${runId}`;
+		return this.cached(
+			key,
+			async () => {
+				const hub = await this._credentialStore.getAuthenticatedHub();
+				const buildApi = await hub?.getBuildApi();
+				if (!buildApi) {
+					return;
+				}
+				const build = await buildApi.getBuild(project, runId);
+				const run = build ? this.toRunSummary(build, project) : undefined;
+				if (!run) {
+					return;
+				}
 
-		const [stages, rawArtifacts, def] = await Promise.all([
-			this.getRunTimeline(project, runId),
-			buildApi.getArtifacts(project, runId).catch(() => []),
-			run.pipelineId ? buildApi.getDefinition(project, run.pipelineId).catch(() => {}) : Promise.resolve(undefined),
-		]);
+				const [stages, rawArtifacts, def] = await Promise.all([
+					this.getRunTimeline(project, runId, true),
+					buildApi.getArtifacts(project, runId).catch(() => []),
+					run.pipelineId ? buildApi.getDefinition(project, run.pipelineId).catch(() => {}) : Promise.resolve(undefined),
+				]);
 
-		const yamlFilename = (def?.process as YamlProcess | undefined)?.yamlFilename;
-		const localYamlUri = this.findLocalYamlUri(project, def?.repository?.name, yamlFilename);
-		const metadata = await resolvePipelineMetadata(project, run.pipelineName, def?.description, localYamlUri);
+				const yamlFilename = (def?.process as YamlProcess | undefined)?.yamlFilename;
+				const localYamlUri = this.findLocalYamlUri(project, def?.repository?.name, yamlFilename);
+				const metadata = await resolvePipelineMetadata(project, run.pipelineName, def?.description, localYamlUri);
 
-		const artifacts: PipelineArtifactSummary[] = (rawArtifacts ?? [])
-			.filter(a => typeof a.id === 'number' && !!a.name)
-			.map(a => ({
-				id: a.id!,
-				name: a.name!,
-				downloadUrl: a.resource?.downloadUrl,
-			}));
+				const artifacts: PipelineArtifactSummary[] = (rawArtifacts ?? [])
+					.filter(a => typeof a.id === 'number' && !!a.name)
+					.map(a => ({
+						id: a.id!,
+						name: a.name!,
+						downloadUrl: a.resource?.downloadUrl,
+					}));
 
-		return {
-			run,
-			metadata,
-			yamlFilename,
-			hasLocalYaml: !!localYamlUri,
-			stages,
-			artifacts,
-		};
+				return {
+					run,
+					metadata,
+					yamlFilename,
+					hasLocalYaml: !!localYamlUri,
+					stages,
+					artifacts,
+				};
+			},
+			forceRefresh,
+		);
 	}
 
-	public async getStepLogText(project: string, runId: number, logId: number): Promise<string> {
-		const hub = await this._credentialStore.getAuthenticatedHub();
-		const buildApi = await hub?.getBuildApi();
-		const lines = (await buildApi?.getBuildLogLines(project, runId, logId)) ?? [];
-		return stripAnsi(lines.join('\n'));
+	public async getStepLogText(project: string, runId: number, logId: number, forceRefresh = false): Promise<string> {
+		const key = `pipelines:log:${project.toLowerCase()}:${runId}:${logId}`;
+		const res = await this.cached(
+			key,
+			async () => {
+				const hub = await this._credentialStore.getAuthenticatedHub();
+				const buildApi = await hub?.getBuildApi();
+				if (!buildApi) {
+					return;
+				}
+				const lines = (await buildApi.getBuildLogLines(project, runId, logId)) ?? [];
+				return stripAnsi(lines.join('\n'));
+			},
+			forceRefresh,
+		);
+		return res ?? '';
 	}
 
 	public async queueNewRun(project: string, definitionId: number, sourceBranch?: string): Promise<PipelineRunSummary | undefined> {
@@ -451,6 +535,8 @@ export class PipelinesService {
 			{ definition: { id: definitionId }, sourceBranch: fullBranch },
 			project,
 		);
+		await this._cache?.invalidatePrefix(`pipelines:runs:${project.toLowerCase()}:${definitionId}`);
+		await this._cache?.invalidatePrefix('pipelines:myRuns:');
 		return queued ? this.toRunSummary(queued, project) : undefined;
 	}
 
@@ -461,6 +547,7 @@ export class PipelinesService {
 			return;
 		}
 		await buildApi.updateBuild({ status: BuildStatus.Cancelling }, project, runId);
+		await this._cache?.invalidate(`pipelines:detail:${project.toLowerCase()}:${runId}`);
 	}
 
 	public async toggleStar(pipeline: PipelineSummary): Promise<boolean> {
@@ -469,7 +556,7 @@ export class PipelinesService {
 			return pipeline.starred;
 		}
 		const projectId = await this._projectScope.getProjectId(pipeline.project);
-		return this._favorites.toggleStar(
+		const next = await this._favorites.toggleStar(
 			hub.connection,
 			hub.orgUrl,
 			pipeline.project,
@@ -477,6 +564,8 @@ export class PipelinesService {
 			pipeline.id,
 			pipeline.name,
 		);
+		await this._cache?.invalidatePrefix('pipelines:list:');
+		return next;
 	}
 
 	public async openPipelineYaml(project: string, definitionId: number): Promise<boolean> {
