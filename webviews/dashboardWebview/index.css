@@ -480,6 +480,46 @@
 	background: var(--vscode-list-hoverBackground);
 }
 
+.dashboard-author-avatar {
+	position: relative;
+	flex-shrink: 0;
+	line-height: 0;
+}
+
+.pr-avatar-badge {
+	position: absolute;
+	right: -3px;
+	bottom: -3px;
+	width: 15px;
+	height: 15px;
+	border-radius: 50%;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 1.5px solid var(--azdo-surface);
+	box-sizing: border-box;
+}
+
+.pr-avatar-badge-draft {
+	background-color: #64748b;
+}
+
+.pr-avatar-badge-approved {
+	background-color: #22c55e;
+}
+
+.pr-avatar-badge-approvedWithSuggestions {
+	background-color: #16a34a;
+}
+
+.pr-avatar-badge-waiting {
+	background-color: #eab308;
+}
+
+.pr-avatar-badge-rejected {
+	background-color: #ef4444;
+}
+
 .dashboard-row-reviewers {
 	display: flex;
 	flex-shrink: 0;

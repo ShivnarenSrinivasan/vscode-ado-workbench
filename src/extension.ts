@@ -33,6 +33,7 @@ import { findDeepLinkTarget, handleDeepLinkUri } from './deepLinkHandler';
 import { registerBuiltinGitProvider, registerJjGitProvider, registerLiveShareGitProvider } from './gitProviders/api';
 import { MockGitProvider } from './gitProviders/mockGitProvider';
 import { MockRepository } from './gitProviders/mockRepository';
+import { registerPullRequestLanguageModelTools } from './lm/prTools';
 import { registerPipelinesCommands } from './pipelines/commands';
 import { PipelineLogContentProvider, URI_SCHEME_PIPELINE_LOG } from './pipelines/pipelineLogContentProvider';
 import { PipelinesService } from './pipelines/pipelinesService';
@@ -147,6 +148,7 @@ async function initGitFeatures(
 	context.subscriptions.push(reviewsManager);
 	tree.initialize(reposManager);
 	registerCommands(context, reposManager, reviewManagers, workItem, userManager, telemetry, tree);
+	registerPullRequestLanguageModelTools(context, reposManager, workItem);
 
 	// React to CredentialStore updates directly instead of registering a second
 	// vscode.authentication.onDidChangeSessions listener that races CredentialStore.initialize().

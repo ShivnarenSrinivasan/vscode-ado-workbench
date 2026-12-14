@@ -39,6 +39,10 @@ export interface PrReviewSummary {
 
 export interface PrDiagnostics {
 	readiness: PrReadiness;
+	/** The signed-in user's own reviewer vote on this PR (10, 5, 0, -5, -10). */
+	myVote: number;
+	/** True when PR health outside of the signed-in user's vote is failing (checks, conflicts, policy, blockers, or another reviewer rejecting). */
+	externalFailure: boolean;
 	unresolvedComments: number;
 	totalComments: number;
 	/** True when new commits were pushed after the user last viewed this PR or after the latest code review. */
@@ -225,6 +229,35 @@ function summarizeReview(reports: readonly AttachedCodeReviewReport[] | undefine
 	return { verdict: latest.verdict, openIssues, reviewedHeadSha: latest.head_sha };
 }
 
+function getMyVote(pr: PullRequestModel): number {
+	const currentUserId = pr.azdoRepository.azdo?.authenticatedUser?.id?.toLowerCase();
+	if (!currentUserId) {
+		return 0;
+	}
+	const match = (pr.item.reviewers ?? []).find(r => r.id?.toLowerCase() === currentUserId);
+	return match?.vote ?? 0;
+}
+
+function computeExternalFailure(
+	pr: PullRequestModel,
+	checks: PrChecksSummary,
+	review?: PrReviewSummary,
+): boolean {
+	const mergeStatus = pr.item.mergeStatus;
+	if (
+		checks.failed > 0 ||
+		review?.verdict === 'blockers' ||
+		mergeStatus === PullRequestAsyncStatus.Conflicts ||
+		mergeStatus === PullRequestAsyncStatus.RejectedByPolicy
+	) {
+		return true;
+	}
+	const currentUserId = pr.azdoRepository.azdo?.authenticatedUser?.id?.toLowerCase();
+	return (pr.item.reviewers ?? []).some(
+		r => (r.vote ?? 0) <= -10 && (!currentUserId || r.id?.toLowerCase() !== currentUserId),
+	);
+}
+
 /**
  * Computes free, zero-API-call baseline diagnostics directly from the PR list payload.
  */
@@ -233,6 +266,8 @@ export function computeBasePrDiagnostics(pr: PullRequestModel): PrDiagnostics {
 	const { newPush } = computeActivityDelta(pr, 0);
 	return {
 		readiness: computeReadiness(pr, 0, checks),
+		myVote: getMyVote(pr),
+		externalFailure: computeExternalFailure(pr, checks),
 		unresolvedComments: 0,
 		totalComments: 0,
 		newPush,
@@ -273,6 +308,8 @@ export function seedPrDiagnosticsFromOverview(
 	const activity = computeActivityDelta(pr, commentStats.total, review);
 	const diagnostics: PrDiagnostics = {
 		readiness: computeReadiness(pr, commentStats.unresolved, checks, review),
+		myVote: getMyVote(pr),
+		externalFailure: computeExternalFailure(pr, checks, review),
 		unresolvedComments: commentStats.unresolved,
 		totalComments: commentStats.total,
 		newPush: activity.newPush,
@@ -329,6 +366,8 @@ async function fetchOnePrDiagnostics(pr: PullRequestModel): Promise<boolean> {
 		const activity = computeActivityDelta(pr, commentStats.total, review);
 		const diagnostics: PrDiagnostics = {
 			readiness: computeReadiness(pr, commentStats.unresolved, checks, review),
+			myVote: getMyVote(pr),
+			externalFailure: computeExternalFailure(pr, checks, review),
 			unresolvedComments: commentStats.unresolved,
 			totalComments: commentStats.total,
 			newPush: activity.newPush,

@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { JsonPatchDocument, JsonPatchOperation, Operation } from 'azure-devops-node-api/interfaces/common/VSSInterfaces';
+import { PullRequestStatus } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import {
 	QueryExpand,
 	QueryHierarchyItem,
@@ -18,6 +19,7 @@ import { CredentialStore } from '../azdo/credentials';
 import { ProjectTeamEntry } from '../azdo/projectScope';
 import { LocalCache } from '../common/localCache';
 import Logger from '../common/logger';
+import { getPrStatusMeta } from '../common/statusMeta';
 import { errorMessage } from '../common/utils';
 import { SETTINGS_NAMESPACE } from '../constants';
 
@@ -62,9 +64,12 @@ export interface WorkItemRelationSummary {
 	kind: 'parent' | 'child' | 'related' | 'pullRequest' | 'other';
 	title: string;
 	targetId?: number;
+	workItemType?: string;
+	state?: string;
 	prProject?: string;
 	prRepoId?: string;
 	prId?: number;
+	prStatus?: PullRequestStatus;
 	url: string;
 }
 
@@ -608,30 +613,72 @@ export class BoardsService {
 	private async buildRelations(wit: IWorkItemTrackingApi, wi: WorkItem): Promise<WorkItemRelationSummary[]> {
 		const relations: WorkItemRelationSummary[] = [];
 		const relatedIds: number[] = [];
+		const prRelations: WorkItemRelationSummary[] = [];
 		const rawRelations = wi.relations ?? [];
 		for (const rel of rawRelations) {
 			const classified = classifyRelation(rel);
 			if (classified.summary) {
 				relations.push(classified.summary);
+				if (classified.summary.kind === 'pullRequest' && classified.summary.prId) {
+					prRelations.push(classified.summary);
+				}
 			}
 			if (classified.linkedId) {
 				relatedIds.push(classified.linkedId);
 			}
 		}
 
-		if (relatedIds.length === 0) {
-			return relations;
-		}
-		const linked = await this.fetchSummariesByIds(wit, [...new Set(relatedIds)]);
-		const linkedMap = new Map(linked.map(item => [item.id, item]));
-		for (const rel of relations) {
-			if (!rel.targetId || !linkedMap.has(rel.targetId)) {
-				continue;
-			}
-			const info = linkedMap.get(rel.targetId)!;
-			rel.title = `#${info.id} [${info.workItemType}] ${info.title} (${info.state})`;
-		}
-		return relations;
+		await Promise.all([
+			(async () => {
+				if (relatedIds.length === 0) {
+					return;
+				}
+				const linked = await this.fetchSummariesByIds(wit, [...new Set(relatedIds)]);
+				const linkedMap = new Map(linked.map(item => [item.id, item]));
+				for (const rel of relations) {
+					if (!rel.targetId || !linkedMap.has(rel.targetId)) {
+						continue;
+					}
+					const info = linkedMap.get(rel.targetId)!;
+					rel.workItemType = info.workItemType;
+					rel.state = info.state;
+					rel.title = `#${info.id} ${info.title}`;
+				}
+			})(),
+			(async () => {
+				if (prRelations.length === 0) {
+					return;
+				}
+				try {
+					const hub = await this._credentialStore.getAuthenticatedHub();
+					const gitApi = await hub?.getGitApi();
+					if (!gitApi) {
+						return;
+					}
+					await Promise.all(
+						prRelations.map(async rel => {
+							if (!rel.prId) {
+								return;
+							}
+							const pr = await gitApi.getPullRequestById(rel.prId).catch(() => {});
+							if (pr) {
+								rel.title = pr.title ?? rel.title;
+								rel.prStatus = pr.status;
+							}
+						}),
+					);
+				} catch (e) {
+					Logger.appendLine(`Failed to enrich linked PRs: ${errorMessage(e)}`, BoardsService.ID);
+				}
+			})(),
+		]);
+
+		// Keep non-PR relations first in their original order, then PR relations ordered Active -> Completed -> Abandoned.
+		const nonPr = relations.filter(r => r.kind !== 'pullRequest');
+		const sortedPr = relations
+			.filter(r => r.kind === 'pullRequest')
+			.toSorted((a, b) => getPrStatusMeta(a.prStatus).sortRank - getPrStatusMeta(b.prStatus).sortRank);
+		return [...nonPr, ...sortedPr];
 	}
 
 	public async getWorkItemDetail(id: number, forceRefresh = false): Promise<WorkItemDetailPayload | undefined> {

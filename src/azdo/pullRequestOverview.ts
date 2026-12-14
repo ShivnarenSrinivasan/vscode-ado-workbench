@@ -96,6 +96,25 @@ export class PullRequestOverviewPanel extends WebviewBase {
 	 */
 	public static readonly panels: Map<number, PullRequestOverviewPanel> = new Map();
 
+	public static getActivePullRequest(): PullRequestModel | undefined {
+		for (const panel of this.panels.values()) {
+			if (panel._panel.active) {
+				return panel._item;
+			}
+		}
+		for (const panel of this.panels.values()) {
+			if (panel._panel.visible) {
+				return panel._item;
+			}
+		}
+		const first = this.panels.values().next();
+		return first.done ? undefined : first.value._item;
+	}
+
+	public getPullRequest(): PullRequestModel {
+		return this._item;
+	}
+
 	public static readonly viewType: string = 'adoWorkbench.PullRequestOverview';
 	protected static readonly _viewType: string = PullRequestOverviewPanel.viewType;
 	protected readonly _panel: vscode.WebviewPanel;
@@ -731,6 +750,12 @@ export class PullRequestOverviewPanel extends WebviewBase {
 			case 'pr.refresh':
 				this.refreshPanel();
 				return;
+			case 'pr.ai-review':
+				void vscode.commands.executeCommand('adoWorkbench.reviewPullRequestWithAi', this._item);
+				return this._replyMessage(message, {});
+			case 'pr.ai-fix':
+				void vscode.commands.executeCommand('adoWorkbench.fixPullRequestWithAi', this._item);
+				return this._replyMessage(message, {});
 			case 'pr.debug':
 				return this.webviewDebug(message);
 			default:

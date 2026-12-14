@@ -57,6 +57,14 @@ class PrDiagnosticsDecorationProviderImpl implements vscode.FileDecorationProvid
 		}
 		const diag = getPrDiagnostics(pr);
 		const summary = formatDiagnosticsSummaryLine(diag);
+		if (diag.externalFailure) {
+			return {
+				badge: '✕',
+				color: new vscode.ThemeColor('list.errorForeground'),
+				tooltip: summary || 'Checks failing, merge conflict, policy rejection, or review blocker',
+				propagate: false,
+			};
+		}
 		if (diag.enriched && diag.unresolvedComments > 0) {
 			const badge = diag.unresolvedComments > 9 ? '9+' : String(diag.unresolvedComments);
 			return {
