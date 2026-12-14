@@ -10,10 +10,14 @@ import { GitApiImpl } from './api/api1';
 import { CredentialStore } from './azdo/credentials';
 import { FileReviewedStatusService } from './azdo/fileReviewedStatusService';
 import { FolderRepositoryManager, ReposManagerState, ReposManagerStateContext } from './azdo/folderRepositoryManager';
+import { ProjectScopeService } from './azdo/projectScope';
 import { PullRequestOverviewPanel } from './azdo/pullRequestOverview';
 import { RepositoriesManager } from './azdo/repositoriesManager';
 import { AzdoUserManager } from './azdo/userManager';
 import { AzdoWorkItem } from './azdo/workItem';
+import { BoardsService } from './boards/boardsService';
+import { BoardsTreeDataProvider } from './boards/boardsTreeDataProvider';
+import { registerBoardsCommands } from './boards/commands';
 import { registerCommands } from './commands';
 import { parsePullRequestDeepLink, PullRequestDeepLinkParams } from './common/deepLink';
 import { LocalStorageService } from './common/localStorageService';
@@ -27,6 +31,10 @@ import { findDeepLinkTarget, handleDeepLinkUri } from './deepLinkHandler';
 import { registerBuiltinGitProvider, registerJjGitProvider, registerLiveShareGitProvider } from './gitProviders/api';
 import { MockGitProvider } from './gitProviders/mockGitProvider';
 import { MockRepository } from './gitProviders/mockRepository';
+import { registerPipelinesCommands } from './pipelines/commands';
+import { PipelineLogContentProvider, URI_SCHEME_PIPELINE_LOG } from './pipelines/pipelineLogContentProvider';
+import { PipelinesService } from './pipelines/pipelinesService';
+import { PipelinesTreeDataProvider } from './pipelines/pipelinesTreeDataProvider';
 import { FileTypeDecorationProvider } from './view/fileTypeDecorationProvider';
 import { getInMemPRContentProvider } from './view/inMemPRContentProvider';
 import { PullRequestChangesTreeDataProvider } from './view/prChangesTreeDataProvider';
@@ -49,7 +57,8 @@ fetch.Promise = Promise;
 const extensionState: {
 	telemetry: TelemetryReporter | undefined;
 	deepLinkProcessor: ((uri: vscode.Uri) => void) | undefined;
-} = { telemetry: undefined, deepLinkProcessor: undefined };
+	reposManager: RepositoriesManager | undefined;
+} = { telemetry: undefined, deepLinkProcessor: undefined, reposManager: undefined };
 
 const pendingDeepLinkUris: vscode.Uri[] = [];
 
@@ -117,6 +126,7 @@ async function initGitFeatures(
 	);
 	context.subscriptions.push(...folderManagers);
 	const reposManager = new RepositoriesManager(folderManagers, credentialStore, telemetry);
+	extensionState.reposManager = reposManager;
 	context.subscriptions.push(reposManager);
 
 	liveshareApiPromise.then(api => {
@@ -406,6 +416,66 @@ export async function activate(context: vscode.ExtensionContext): Promise<GitApi
 
 	const userManager = new AzdoUserManager(credentialStore, telemetry);
 	context.subscriptions.push(userManager);
+
+	const projectScope = new ProjectScopeService(credentialStore, apiImpl, context.workspaceState);
+	context.subscriptions.push(projectScope);
+
+	const boardsService = new BoardsService(credentialStore);
+	const boardsTree = new BoardsTreeDataProvider(boardsService, projectScope, credentialStore);
+	context.subscriptions.push(boardsTree);
+
+	const tryOpenPrInFolder = async (
+		fm: FolderRepositoryManager,
+		prId: number,
+		repoId?: string,
+	): Promise<boolean> => {
+		for (const azdoRepo of fm.azdoRepositories) {
+			if (repoId) {
+				const id = await azdoRepo.getRepositoryId();
+				if (id && id.toLowerCase() !== repoId.toLowerCase()) {
+					continue;
+				}
+			}
+			const pr = await azdoRepo.getPullRequest(prId);
+			if (pr) {
+				await PullRequestOverviewPanel.createOrShow(context.extensionPath, fm, pr, workItem, userManager);
+				return true;
+			}
+		}
+		return false;
+	};
+
+	const openLinkedPullRequest = async (prId: number, repoId?: string): Promise<boolean> => {
+		const rm = extensionState.reposManager;
+		if (!rm) {
+			return false;
+		}
+		for (const fm of rm.folderManagers) {
+			if (await tryOpenPrInFolder(fm, prId, repoId)) {
+				return true;
+			}
+		}
+		return false;
+	};
+	registerBoardsCommands(
+		context,
+		boardsService,
+		boardsTree,
+		projectScope,
+		credentialStore,
+		userManager,
+		apiImpl,
+		openLinkedPullRequest,
+	);
+
+	const pipelinesService = new PipelinesService(credentialStore, projectScope, context.globalState);
+	const pipelineLogProvider = new PipelineLogContentProvider(pipelinesService);
+	context.subscriptions.push(
+		vscode.workspace.registerTextDocumentContentProvider(URI_SCHEME_PIPELINE_LOG, pipelineLogProvider),
+	);
+	const pipelinesTree = new PipelinesTreeDataProvider(pipelinesService, projectScope, credentialStore);
+	context.subscriptions.push(pipelinesTree);
+	registerPipelinesCommands(context, pipelinesService, pipelinesTree, projectScope);
 
 	context.subscriptions.push(
 		vscode.commands.registerCommand('adoWorkbench.signin', async () => {

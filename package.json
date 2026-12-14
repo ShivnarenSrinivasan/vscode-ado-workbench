@@ -393,6 +393,110 @@
 						"description": "Which work items to link when creating a pull request."
 					}
 				}
+			},
+			{
+				"title": "Azure DevOps Workbench: Boards",
+				"order": 4,
+				"properties": {
+					"adoWorkbench.boards.projects": {
+						"type": "array",
+						"default": [],
+						"description": "Azure DevOps projects (and optional teams) to include in the Work Items view. Leave empty to infer projects from open Git remotes.",
+						"items": {
+							"type": "object",
+							"required": [
+								"project"
+							],
+							"properties": {
+								"project": {
+									"type": "string",
+									"description": "Azure DevOps project name (e.g. 'portfolio-project' or 'app-project')."
+								},
+								"team": {
+									"type": "string",
+									"description": "Optional team name used for Current Sprint queries."
+								}
+							}
+						}
+					},
+					"adoWorkbench.boards.queries": {
+						"type": "array",
+						"default": [],
+						"description": "Custom WIQL queries rendered under Custom Queries in the Work Items sidebar.",
+						"items": {
+							"type": "object",
+							"required": [
+								"label",
+								"wiql"
+							],
+							"properties": {
+								"label": {
+									"type": "string",
+									"description": "Display label for the custom query."
+								},
+								"wiql": {
+									"type": "string",
+									"description": "Azure DevOps WIQL query string."
+								},
+								"project": {
+									"type": "string",
+									"description": "Optional project name to scope the query."
+								}
+							}
+						}
+					},
+					"adoWorkbench.boards.branchPattern": {
+						"type": "string",
+						"default": "feature/{id}-{slug}",
+						"description": "Branch name template for Start Working on Work Item. Supports {type}, {id}, and {slug} tokens."
+					},
+					"adoWorkbench.boards.assignOnStartWorking": {
+						"type": "boolean",
+						"default": true,
+						"description": "Assign the Work Item to the signed-in user when running Start Working on Work Item."
+					},
+					"adoWorkbench.boards.startWorkingState": {
+						"type": "string",
+						"default": "",
+						"description": "Optional Work Item state to transition to when running Start Working on Work Item (e.g. 'Active' or 'In Progress'). Leave empty to skip state transition."
+					}
+				}
+			},
+			{
+				"title": "Azure DevOps Workbench: Pipelines",
+				"order": 5,
+				"properties": {
+					"adoWorkbench.pipelines.runsPerPipeline": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 50,
+						"default": 10,
+						"description": "Number of recent runs to list under each Pipeline in the Pipelines sidebar."
+					},
+					"adoWorkbench.pipelines.pollIntervalSeconds": {
+						"type": "integer",
+						"minimum": 5,
+						"maximum": 120,
+						"default": 10,
+						"description": "Polling interval in seconds while an expanded or open Pipeline Run is in progress."
+					},
+					"adoWorkbench.pipelines.metadata": {
+						"type": "object",
+						"default": {},
+						"description": "Optional lowest-priority fallback metadata (description, owner) keyed by 'project/pipelineName' or 'pipelineName'.",
+						"additionalProperties": {
+							"type": "object",
+							"properties": {
+								"description": {
+									"type": "string"
+								},
+								"owner": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				}
 			}
 		],
 		"viewsContainers": {
@@ -430,6 +534,16 @@
 					"type": "webview",
 					"name": "Active Pull Request",
 					"when": "adoWorkbench:focusedReview"
+				},
+				{
+					"id": "adoWorkbench.workItems",
+					"name": "Work Items",
+					"when": "ReposManagerStateContext != NeedsAuthentication && !adoWorkbench:focusedReview"
+				},
+				{
+					"id": "adoWorkbench.pipelines",
+					"name": "Pipelines",
+					"when": "ReposManagerStateContext != NeedsAuthentication && !adoWorkbench:focusedReview"
 				}
 			]
 		},
@@ -748,6 +862,100 @@
 				"title": "Mark File As Not Viewed",
 				"category": "Azure DevOps Workbench",
 				"icon": "$(eye-closed)"
+			},
+			{
+				"command": "adoWorkbench.boards.refresh",
+				"title": "Refresh Work Items",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(refresh)"
+			},
+			{
+				"command": "adoWorkbench.boards.selectProjects",
+				"title": "Select Boards Projects / Teams...",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(folder-library)"
+			},
+			{
+				"command": "adoWorkbench.boards.createWorkItem",
+				"title": "Create Work Item...",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(plus)"
+			},
+			{
+				"command": "adoWorkbench.boards.openWorkItem",
+				"title": "Open Work Item...",
+				"category": "Azure DevOps Workbench"
+			},
+			{
+				"command": "adoWorkbench.boards.startWorking",
+				"title": "Start Working on Work Item",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(git-branch)"
+			},
+			{
+				"command": "adoWorkbench.boards.openInBrowser",
+				"title": "Open Work Item in Browser",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(globe)"
+			},
+			{
+				"command": "adoWorkbench.pipelines.refresh",
+				"title": "Refresh Pipelines",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(refresh)"
+			},
+			{
+				"command": "adoWorkbench.pipelines.selectProjects",
+				"title": "Select Pipelines Projects...",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(folder-library)"
+			},
+			{
+				"command": "adoWorkbench.pipelines.toggleScope",
+				"title": "Toggle Workspace Repos / All Pipelines",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(filter)"
+			},
+			{
+				"command": "adoWorkbench.pipelines.openRun",
+				"title": "Open Pipeline Run",
+				"category": "Azure DevOps Workbench"
+			},
+			{
+				"command": "adoWorkbench.pipelines.openStepLog",
+				"title": "Open Step Log",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(output)"
+			},
+			{
+				"command": "adoWorkbench.pipelines.queueRun",
+				"title": "Queue New Run...",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(play)"
+			},
+			{
+				"command": "adoWorkbench.pipelines.cancelRun",
+				"title": "Cancel Run",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(debug-stop)"
+			},
+			{
+				"command": "adoWorkbench.pipelines.toggleStar",
+				"title": "Star / Unstar Pipeline",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(star-empty)"
+			},
+			{
+				"command": "adoWorkbench.pipelines.openYaml",
+				"title": "Open Pipeline YAML",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(go-to-file)"
+			},
+			{
+				"command": "adoWorkbench.pipelines.openInBrowser",
+				"title": "Open Pipeline / Run in Browser",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(globe)"
 			}
 		],
 		"viewsWelcome": [
@@ -1008,6 +1216,36 @@
 					"command": "adoWorkbench.openPullRequestInAzdo",
 					"when": "view == adoWorkbench.activePullRequest && adoWorkbench:hasAzdoRemotes",
 					"group": "navigation"
+				},
+				{
+					"command": "adoWorkbench.boards.createWorkItem",
+					"when": "view == adoWorkbench.workItems && adoWorkbench:authenticated",
+					"group": "navigation@1"
+				},
+				{
+					"command": "adoWorkbench.boards.selectProjects",
+					"when": "view == adoWorkbench.workItems && adoWorkbench:authenticated",
+					"group": "navigation@2"
+				},
+				{
+					"command": "adoWorkbench.boards.refresh",
+					"when": "view == adoWorkbench.workItems && adoWorkbench:authenticated",
+					"group": "navigation@3"
+				},
+				{
+					"command": "adoWorkbench.pipelines.toggleScope",
+					"when": "view == adoWorkbench.pipelines && adoWorkbench:authenticated",
+					"group": "navigation@1"
+				},
+				{
+					"command": "adoWorkbench.pipelines.selectProjects",
+					"when": "view == adoWorkbench.pipelines && adoWorkbench:authenticated",
+					"group": "navigation@2"
+				},
+				{
+					"command": "adoWorkbench.pipelines.refresh",
+					"when": "view == adoWorkbench.pipelines && adoWorkbench:authenticated",
+					"group": "navigation@3"
 				}
 			],
 			"view/item/context": [
@@ -1130,6 +1368,46 @@
 					"command": "adoWorkbench.unmarkFileAsViewed",
 					"when": "view =~ /^adoWorkbench\\.(pullRequests|prChanges)$/ && viewItem =~ /filechange(.*):viewed/",
 					"group": "inline"
+				},
+				{
+					"command": "adoWorkbench.boards.startWorking",
+					"when": "view == adoWorkbench.workItems && viewItem == workItem",
+					"group": "inline@1"
+				},
+				{
+					"command": "adoWorkbench.boards.openInBrowser",
+					"when": "view == adoWorkbench.workItems && viewItem == workItem",
+					"group": "inline@2"
+				},
+				{
+					"command": "adoWorkbench.pipelines.queueRun",
+					"when": "view == adoWorkbench.pipelines && viewItem =~ /^pipeline:/",
+					"group": "inline@1"
+				},
+				{
+					"command": "adoWorkbench.pipelines.toggleStar",
+					"when": "view == adoWorkbench.pipelines && viewItem =~ /^pipeline:/",
+					"group": "inline@2"
+				},
+				{
+					"command": "adoWorkbench.pipelines.openYaml",
+					"when": "view == adoWorkbench.pipelines && viewItem =~ /^pipeline:.*:hasYaml$/",
+					"group": "pipeline@1"
+				},
+				{
+					"command": "adoWorkbench.pipelines.openInBrowser",
+					"when": "view == adoWorkbench.pipelines && viewItem =~ /^pipeline/",
+					"group": "pipeline@2"
+				},
+				{
+					"command": "adoWorkbench.pipelines.cancelRun",
+					"when": "view == adoWorkbench.pipelines && viewItem == pipelineRun:active",
+					"group": "inline@1"
+				},
+				{
+					"command": "adoWorkbench.pipelines.openStepLog",
+					"when": "view == adoWorkbench.pipelines && viewItem == pipelineStep:hasLog",
+					"group": "inline@1"
 				}
 			],
 			"editor/title": [

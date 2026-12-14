@@ -172,20 +172,30 @@ function WorkItem(workItem: WorkItem & { canDelete: boolean }) {
 	);
 }
 
-const WorkItemDetails = (workItem: WorkItem) => (
-	<div className="work-item-container">
-		<a
-			className="work-item-link"
-			href={workItem._links?.['html']?.['href']}
-			title={`Open work item ${workItem.id} in Azure DevOps`}
-		>
-			<div className="work-item-type">{workItem.fields?.['System.WorkItemType']}</div>
-			<div className="work-item-title">
-				{workItem.id}: {workItem.fields?.['System.Title']}
-			</div>
-		</a>
-	</div>
-);
+const WorkItemDetails = (workItem: WorkItem) => {
+	const { openWorkItem } = useContext(PullRequestContext);
+	return (
+		<div className="work-item-container">
+			<a
+				className="work-item-link"
+				href={workItem._links?.['html']?.['href'] ?? '#'}
+				title={`Open Work Item #${workItem.id} in Azure DevOps Workbench`}
+				onClick={e => {
+					if (!workItem.id) {
+						return;
+					}
+					e.preventDefault();
+					void openWorkItem(workItem.id);
+				}}
+			>
+				<div className="work-item-type">{workItem.fields?.['System.WorkItemType']}</div>
+				<div className="work-item-title">
+					{workItem.id}: {workItem.fields?.['System.Title']}
+				</div>
+			</a>
+		</div>
+	);
+};
 
 const ReviewerPanel = ({
 	reviewers,

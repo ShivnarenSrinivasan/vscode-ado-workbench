@@ -47,6 +47,12 @@ export class PRContext {
 	public fetchImage = (url: string): Promise<{ dataUri?: string }> =>
 		this.postMessage({ command: 'pr.fetch-image', args: { url } });
 
+	public openReviewFile = (path: string, line?: number): Promise<{ ok: boolean }> =>
+		this.postMessage({ command: 'pr.open-review-file', args: { path, line } });
+
+	public applyReviewPatch = (path: string, patch: string): Promise<{ ok: boolean; reason?: string }> =>
+		this.postMessage({ command: 'pr.apply-review-patch', args: { path, patch } });
+
 	public checkout = () => this.postMessage({ command: 'pr.checkout' });
 
 	public copyLink = () => this.postMessage({ command: 'pr.copy-link' });
@@ -70,6 +76,10 @@ export class PRContext {
 	public checkPolicies = () => this.postMessage({ command: 'pr.checkPolicies' });
 
 	public requeuePolicy = (evaluationId: string) => this.postMessage({ command: 'pr.requeue-policy', args: { evaluationId } });
+
+	public openWorkItem = (id: number) => this.postMessage({ command: 'pr.open-workItem', args: { id } });
+
+	public openPipelineRun = (runId: number) => this.postMessage({ command: 'pr.open-pipeline-run', args: { runId } });
 
 	public merge = (args: { title: string; description: string; method: MergeMethod }) =>
 		this.postMessage({ command: 'adoWorkbench.merge', args });

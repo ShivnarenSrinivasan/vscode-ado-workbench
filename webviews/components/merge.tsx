@@ -366,7 +366,7 @@ const PolicyRow = ({
 	policy: PullRequestPolicyEvaluation;
 	onRequeue: (fresh: PullRequestPolicyEvaluation[]) => void;
 }) => {
-	const { requeuePolicy } = useContext(PullRequestContext);
+	const { requeuePolicy, openPipelineRun } = useContext(PullRequestContext);
 	const [isBusy, setBusy] = useState(false);
 
 	const requeue = useCallback(async () => {
@@ -395,6 +395,18 @@ const PolicyRow = ({
 	if (policy.build?.detailsUnavailable) {
 		buildDetail = (
 			<span className="text-muted build-details-note">build details unavailable (needs Build read permission)</span>
+		);
+	} else if (policy.build?.buildId) {
+		buildDetail = (
+			<a
+				href={policy.build.webUrl ?? '#'}
+				onClick={e => {
+					e.preventDefault();
+					void openPipelineRun(policy.build!.buildId!);
+				}}
+			>
+				Details
+			</a>
 		);
 	} else if (policy.build?.webUrl) {
 		buildDetail = <a href={policy.build.webUrl}>Details</a>;

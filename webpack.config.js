@@ -406,6 +406,8 @@ module.exports =
 				'webview-pr-description': './webviews/editorWebview/index.ts',
 				'webview-open-pr-view': './webviews/activityBarView/index.ts',
 				'webview-pr-dashboard': './webviews/dashboardWebview/index.ts',
+				'webview-work-item': './webviews/workItemWebview/index.ts',
+				'webview-pipeline-run': './webviews/pipelineRunWebview/index.ts',
 			}),
 		]);
 	};
