@@ -11,7 +11,7 @@
 		"url": "https://github.com/ShivnarenSrinivasan/vscode-ado-workbench/issues"
 	},
 	"enableProposedApi": false,
-	"version": "0.3.0",
+	"version": "0.3.1",
 	"packageManager": "pnpm@10.3.0",
 	"pnpm": {
 		"onlyBuiltDependencies": [

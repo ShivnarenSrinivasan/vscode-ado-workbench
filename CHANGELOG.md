@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.1
+
+- **Related Work Items & Related Pull Requests status indicators:**
+  - Added Azure DevOps-style work-item type icons and colored state dots (`System.State`) to linked Work Items in both the PR Overview sidebar and Work Item detail view.
+  - Added PR status icons (`Active`, `Completed`, `Abandoned`), `Active → Completed → Abandoned` ordering, and explicit visual callouts (dimmed struck-through title + bold amber `Abandoned` badge) for abandoned related PRs.
+- **Two-channel PR sidebar & Dashboard status model:**
+  - **Avatar overlay (left):** displays Draft or your own reviewer vote (`Draft`, `Approved`, `Approved with suggestions`, `Waiting for author`, `Rejected`, or a clean avatar when unvoted) across both the PR sidebar and Pull Request Dashboard.
+  - **Right-side sticky badge:** displays non-vote PR health and activity (`✕` for failing checks/conflicts/policy rejection/review blockers/other-reviewer rejection, `1`–`9+` for unresolved comments, `●` for new pushes or comments since last viewed/reviewed).
+- **Copilot PR tools & explicit `Review PR` / `Fix PR` UI actions:**
+  - Registered 9 native deferred VS Code Language Model Tools (`#ado_get_pull_request`, `#ado_get_pr_diff`, `#ado_get_pr_threads`, `#ado_get_pr_policies`, `#ado_get_pr_work_items`, `#ado_post_pr_comment`, `#ado_resolve_pr_thread`, `#ado_vote_pr`, `#ado_attach_review_report`) with confirmation prompts on write actions.
+  - Added explicit **Review PR** and **Fix PR** actions in the PR Overview header toolbar and PR sidebar context menu with config-driven prompt templates (`adoWorkbench.ai.reviewPrompt`, `adoWorkbench.ai.fixPrompt`).
+
+## 0.3.0
+
+- **Structured Code Review tab & changed-files tree:** Added dedicated **Code review** tab consuming `code-review-report` v1 `.json.txt` PR attachments with one-click single-hunk `Apply fix`, clickable file/line and symbol navigation without branch checkout, rolled-up **Files changed** Tree view, and nested review cards in **Conversation**.
+- **PR diagnostics & unified Dashboard:** Added change-aware PR diagnostics caching (`adoWorkbench.diagnostics.enabled`, `adoWorkbench.diagnostics.cacheTtlMinutes`), new-push/new-comment activity tracking, unified deduplicated Active PR list on the Pull Request Dashboard, and floating-window webview reload resilience.
+
 ## 0.2.0
 
 - **Azure Boards & Work Items (`adoWorkbench.workItems`):**
