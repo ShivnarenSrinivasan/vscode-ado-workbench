@@ -247,7 +247,7 @@ const VotePanel = ({ vote }: { vote: number }) => {
 	// Controlled select. Default to Approve when you haven't voted; otherwise start on your standing vote.
 	const [selectedVote, setSelectedVote] = useState(vote === 0 ? '10' : liveVote);
 	const [castState, setCastState] = useState<CastState>('idle');
-	const successTimer = useRef<ReturnType<typeof setTimeout>>();
+	const successTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
 	useEffect(() => () => clearTimeout(successTimer.current), []);
 

@@ -5,7 +5,7 @@
 
 import * as React from 'react';
 import { useEffect, useState } from 'react';
-import { render } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { Dashboard } from './dashboard';
 import { LinkedWorkItemSummary, PrQueryFilter } from '../../src/common/prQuery';
 import { getMessageHandler, MessageHandler } from '../common/message';
@@ -44,7 +44,10 @@ export interface ClosedState {
 }
 
 export function main() {
-	render(<Root />, document.querySelector('#app'));
+	const root = document.querySelector('#app');
+	if (root) {
+		createRoot(root).render(<Root />);
+	}
 }
 
 function Root() {

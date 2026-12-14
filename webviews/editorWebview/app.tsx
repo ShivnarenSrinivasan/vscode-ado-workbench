@@ -6,16 +6,19 @@
 import * as React from 'react';
  
 import { useContext, useEffect, useState } from 'react';
-import { render } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { Overview } from './overview';
 import { PullRequest } from '../common/cache';
 import PullRequestContext from '../common/context';
 
 export function main() {
-	render(<Root>{pr => <Overview {...pr} />}</Root>, document.querySelector('#app'));
+	const root = document.querySelector('#app');
+	if (root) {
+		createRoot(root).render(<Root>{pr => <Overview {...pr} />}</Root>);
+	}
 }
 
-export function Root({ children }: { children: (pr: PullRequest) => JSX.Element }) {
+export function Root({ children }: { children: (pr: PullRequest) => React.JSX.Element }) {
 	const ctx = useContext(PullRequestContext);
 	const [pr, setPR] = useState<PullRequest>(ctx.pr);
 	useEffect(() => {

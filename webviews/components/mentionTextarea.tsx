@@ -168,7 +168,7 @@ export const MentionTextarea = forwardRef<HTMLTextAreaElement, MentionTextareaPr
 
 	const notifyParent = useCallback(
 		(el: HTMLTextAreaElement) => {
-			const synthetic = ({ target: el, currentTarget: el } as unknown) as React.FormEvent<HTMLTextAreaElement>;
+			const synthetic = ({ target: el, currentTarget: el } as unknown) as React.InputEvent<HTMLTextAreaElement>;
 			onInput?.(synthetic);
 			onChange?.((synthetic as unknown) as React.ChangeEvent<HTMLTextAreaElement>);
 		},
@@ -238,7 +238,7 @@ export const MentionTextarea = forwardRef<HTMLTextAreaElement, MentionTextareaPr
 	// Forward onInput and run trigger-detection. onChange is forwarded separately so composers wired via
 	// either handler (AddComment uses onInput, AddCommentSimple uses onChange) keep their value synced.
 	const handleInput = useCallback(
-		(e: React.FormEvent<HTMLTextAreaElement>) => {
+		(e: React.InputEvent<HTMLTextAreaElement>) => {
 			onInput?.(e);
 			detect(e.currentTarget);
 		},

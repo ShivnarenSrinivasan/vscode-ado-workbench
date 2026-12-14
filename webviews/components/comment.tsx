@@ -5,7 +5,7 @@
 
 import { Comment } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import * as React from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { Components } from 'react-markdown';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { prism, vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import gfm from 'remark-gfm';
@@ -102,7 +102,7 @@ export function CommentView(comment: Props) {
 
 type CommentBoxProps = {
 	readonly for: Partial<Comment>;
-	readonly header?: React.ReactChild;
+	readonly header?: React.ReactNode;
 	readonly onMouseEnter?: any;
 	readonly onMouseLeave?: any;
 	readonly children?: any;
@@ -193,7 +193,7 @@ function EditComment({ id, body, onCancel, onSave }: EditCommentProps) {
 	}, [form, onSave]);
 
 	const onSubmit = useCallback(
-		event => {
+		(event: React.SubmitEvent<HTMLFormElement>) => {
 			event.preventDefault();
 			submit();
 		},
@@ -201,7 +201,7 @@ function EditComment({ id, body, onCancel, onSave }: EditCommentProps) {
 	);
 
 	const onKeyDown = useCallback(
-		e => {
+		(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
 			if (!((e.metaKey || e.ctrlKey) && e.key === 'Enter')) {
 				return;
 			}
@@ -213,7 +213,7 @@ function EditComment({ id, body, onCancel, onSave }: EditCommentProps) {
 	);
 
 	const onInput = useCallback(
-		e => {
+		(e: React.InputEvent<HTMLTextAreaElement>) => {
 			draftComment.current.body = (e.target as HTMLTextAreaElement).value;
 			draftComment.current.dirty = true;
 		},
@@ -327,22 +327,41 @@ const MarkdownImage = ({ src, alt, title }: { src?: string; alt?: string; title?
 	);
 };
 
-const renderers = {
-	code: ({ language, value }: { language?: string; value?: string }) => {
+const extractCodeText = (children: React.ReactNode): string => {
+	if (typeof children === 'string') {
+		return children;
+	}
+	if (Array.isArray(children)) {
+		return children.filter((c): c is string => typeof c === 'string').join('');
+	}
+	return '';
+};
+
+const markdownComponents: Components = {
+	code: ({ className, children, ...rest }) => {
+		const match = /language-(\w+)/.exec(className ?? '');
+		const text = extractCodeText(children).replace(/\n$/, '');
+		if (!match && !text.includes('\n')) {
+			return (
+				<code className={className} {...rest}>
+					{children}
+				</code>
+			);
+		}
 		// UX-03: match the editor theme instead of hardcoding dracula (purple-on-dark inside a light
 		// VS Code). VS Code stamps document.body with vscode-light / vscode-dark / vscode-high-contrast.
 		const isLight = document.body.classList.contains('vscode-light');
 		return (
 			<SyntaxHighlighter
 				style={isLight ? prism : vscDarkPlus}
-				language={language}
+				language={match?.[1]}
 				showLineNumbers={true}
 				wrapLongLines={true}
-				children={value}
+				children={text}
 			/>
 		);
 	},
-	image: MarkdownImage,
+	img: ({ src, alt, title }) => <MarkdownImage src={src} alt={alt} title={title} />,
 };
 
 export const CommentBody = ({ commentContent, commentId, threadId, bodyHTML, body }: Embodied) => {
@@ -367,7 +386,7 @@ export const CommentBody = ({ commentContent, commentId, threadId, bodyHTML, bod
 	const withPullRequests = linkifyPullRequests(withWorkItems, pr.relatedPRs, repoWebUrl);
 	const resolvedBody = normalizeMarkdownImages(withPullRequests);
 	// const renderedBody = <div dangerouslySetInnerHTML={{ __html: bodyHTML }} />;
-	const renderedBody = <ReactMarkdown renderers={renderers} plugins={[gfm]} children={resolvedBody} />;
+	const renderedBody = <ReactMarkdown components={markdownComponents} remarkPlugins={[gfm]}>{resolvedBody}</ReactMarkdown>;
 	const containsSuggestion = (body || bodyHTML || '').includes('```diff');
 	const applyPatchButton = containsSuggestion ? (
 		<button onClick={() => applyPatch(commentContent!, commentId!, threadId)}>Apply Patch</button>
@@ -402,7 +421,7 @@ export function ReplyToThread({ onCancel, onSave }: ReplyToThreadProps) {
 	}, [form, onSave]);
 
 	const onSubmit = useCallback(
-		event => {
+		(event: React.SubmitEvent<HTMLFormElement>) => {
 			event.preventDefault();
 			submit();
 		},
@@ -410,7 +429,7 @@ export function ReplyToThread({ onCancel, onSave }: ReplyToThreadProps) {
 	);
 
 	const onKeyDown = useCallback(
-		e => {
+		(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
 			if (!((e.metaKey || e.ctrlKey) && e.key === 'Enter')) {
 				return;
 			}
@@ -471,7 +490,7 @@ export function AddComment({ pendingCommentText, hasWritePermission, isIssue, is
 	);
 
 	const onSubmit = useCallback(
-		e => {
+		(e: React.SubmitEvent<HTMLFormElement>) => {
 			e.preventDefault();
 			submit();
 		},
@@ -479,7 +498,7 @@ export function AddComment({ pendingCommentText, hasWritePermission, isIssue, is
 	);
 
 	const onKeyDown = useCallback(
-		e => {
+		(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
 			if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
 				submit();
 			}
@@ -488,11 +507,11 @@ export function AddComment({ pendingCommentText, hasWritePermission, isIssue, is
 	);
 
 	const onClick = useCallback(
-		e => {
+		(e: React.MouseEvent<HTMLButtonElement>) => {
 			e.preventDefault();
-			const { command } = e.target.dataset;
-			const commands: { [command: string]: typeof close } = { close };
-			submit(commands[command]);
+			if (e.currentTarget.dataset.command === 'close') {
+				submit(close);
+			}
 		},
 		[submit, close],
 	);

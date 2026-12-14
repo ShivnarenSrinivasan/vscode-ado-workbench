@@ -15,7 +15,7 @@ Turn `vscode-ado-workbench` from a Pull Request extension into a unified Azure D
 Both pillars are designed together to share one Activity Bar container, Project/Team discovery layer, and domain glossary, then implemented as sequential vertical slices:
 1. **Slice 1 — Boards v1** (`src/boards/`, `webviews/workItemWebview/`, `webviews/components/richHtml.tsx`) — Work Items tree, Work Item Detail webview, and Start Working flow.
 2. **Slice 2 — Pipelines v1** (`src/pipelines/`, `webviews/pipelineRunWebview/`) — Pipelines tree, Starred Pipelines, Run timeline webview, and virtual-document step logs.
-3. **Slice 3 — Work Graph (Spike → View)** (`webviews/workGraphWebview/`) — Interactive cross-project relationship graph (Epic → Feature → Work Item ↔ Pull Request ↔ Pipeline Run) using `@neo4j-nvl/base` or `d3-force`, replacing a redundant Kanban board clone.
+3. **Slice 3 — Work Graph (Spike → View)** (`webviews/workGraphWebview/`) — Interactive cross-project relationship graph (Epic → Feature → Work Item ↔ Pull Request ↔ Pipeline Run) using `@neo4j-nvl/react` (or `d3-force`), replacing a redundant Kanban board clone.
 
 ---
 
@@ -146,7 +146,7 @@ Top-level sections:
 Instead of rebuilding ADO's built-in Kanban board, Slice 3 introduces an interactive **Work Graph** webview (`webview-work-graph`) that visualizes relationships ADO web obscures—particularly across multi-project hierarchies:
 - **Nodes & Edges:** Epics → Features → User Stories / Bugs → Tasks ↔ linked Pull Requests ↔ linked Pipeline Runs.
 - **Interactions:** Click any node to open its in-extension view (Work Item Detail, PR Overview, or Pipeline Run); filter by Project, Sprint, Work Item Type, or State.
-- **Technical note (React 16 constraint):** Because our webviews currently use React 16.12, `@neo4j-nvl/react` (React 18/19) cannot be used directly without a React upgrade. Spike framework-agnostic `@neo4j-nvl/base` (mounted via `useRef`, verifying Webview CSP / layout-worker compatibility) vs. `d3-force` before committing to the graph engine.
+- **Technical note:** With webviews upgraded to React 19, `@neo4j-nvl/react` + `@neo4j-nvl/interaction-handlers` + `@neo4j-nvl/layout-workers` can be used natively; spike VS Code Webview CSP / layout-worker compatibility vs. `d3-force` before committing to the graph engine.
 
 ---
 

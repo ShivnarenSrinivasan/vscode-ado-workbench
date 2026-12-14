@@ -73,7 +73,7 @@ const PullRequestStatusChecks = ({ pr, isSimple }: { pr: PullRequest; isSimple: 
 		return () => clearInterval(handle);
 	});
 
-	let stateContent: JSX.Element;
+	let stateContent: React.JSX.Element;
 	if (state === PullRequestStatus.Completed) {
 		stateContent = (
 			<>
@@ -477,7 +477,7 @@ export const MergeStatus = ({
 	mergeFailureMessage?: string;
 	hasPolicySection?: boolean;
 }) => {
-	let mergeIcon: JSX.Element | null = null;
+	let mergeIcon: React.JSX.Element | null = null;
 	if (!isSimple) {
 		if (mergeable === PullRequestMergeability.Succeeded) {
 			mergeIcon = successIcon;
