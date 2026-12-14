@@ -133,6 +133,16 @@
 						"minimum": 0,
 						"description": "Minutes to cache per-PR diagnostics before re-fetching when a PR's commit SHA, merge status, and reviewer votes have not changed. Set to 0 to refresh only on PR changes, opening a PR, or manual Refresh."
 					},
+					"adoWorkbench.ai.reviewPrompt": {
+						"type": "string",
+						"default": "",
+						"description": "Optional custom prompt template used when clicking 'Review PR' (Agent mode). Leave empty to use the built-in review prompt. Supported placeholders: {prId}, {title}, {repository}, {sourceBranch}, {targetBranch}, {url}."
+					},
+					"adoWorkbench.ai.fixPrompt": {
+						"type": "string",
+						"default": "",
+						"description": "Optional custom prompt template used when clicking 'Fix PR' (Agent mode). Leave empty to use the built-in fix prompt. Supported placeholders: {prId}, {title}, {repository}, {sourceBranch}, {targetBranch}, {url}."
+					},
 					"adoWorkbench.showHoverCards": {
 						"type": "boolean",
 						"default": true,
@@ -595,6 +605,18 @@
 				"command": "adoWorkbench.convertToDraft",
 				"title": "Convert Pull Request To Draft",
 				"category": "Azure DevOps Workbench"
+			},
+			{
+				"command": "adoWorkbench.reviewPullRequestWithAi",
+				"title": "Review Pull Request with Copilot",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(sparkle)"
+			},
+			{
+				"command": "adoWorkbench.fixPullRequestWithAi",
+				"title": "Fix Pull Request with Copilot",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(wrench)"
 			},
 			{
 				"command": "adoWorkbench.vote",
@@ -1312,6 +1334,16 @@
 					"group": "pullrequest@1"
 				},
 				{
+					"command": "adoWorkbench.reviewPullRequestWithAi",
+					"when": "view == adoWorkbench.pullRequests && viewItem =~ /pullrequest/ && !config.chat.disableAIFeatures",
+					"group": "pullrequest@1.5"
+				},
+				{
+					"command": "adoWorkbench.fixPullRequestWithAi",
+					"when": "view == adoWorkbench.pullRequests && viewItem =~ /pullrequest/ && !config.chat.disableAIFeatures",
+					"group": "pullrequest@1.6"
+				},
+				{
 					"command": "adoWorkbench.openPullRequestInAzdo",
 					"when": "view == adoWorkbench.pullRequests && viewItem =~ /pullrequest|description/",
 					"group": "pullrequest@3"
@@ -1494,7 +1526,287 @@
 					"when": "commentController =~ /^adoWorkbench-(browse|review)/"
 				}
 			]
-		}
+		},
+		"languageModelTools": [
+			{
+				"name": "adoWorkbench_getPullRequest",
+				"toolReferenceName": "ado_get_pull_request",
+				"displayName": "Get Azure DevOps Pull Request",
+				"canBeReferencedInPrompt": true,
+				"icon": "$(git-pull-request)",
+				"userDescription": "Fetch metadata, branches, reviewers/votes, merge status, and changed files for an Azure DevOps pull request.",
+				"modelDescription": "Returns metadata, description, source/target branches, commit SHAs, reviewers/votes, merge status, and changed file paths for an Azure DevOps pull request. Defaults to the currently open PR Overview or active checked-out PR when pullRequestId is omitted.",
+				"tags": ["azure-devops", "pull-request"],
+				"inputSchema": {
+					"type": "object",
+					"properties": {
+						"pullRequestId": {
+							"type": "integer",
+							"description": "Optional pull request ID. Omit to target the open PR Overview or active checked-out PR."
+						},
+						"repository": {
+							"type": "string",
+							"description": "Optional repository name filter when multiple repositories are open."
+						}
+					}
+				}
+			},
+			{
+				"name": "adoWorkbench_getPrDiff",
+				"toolReferenceName": "ado_get_pr_diff",
+				"displayName": "Get Azure DevOps PR Diff",
+				"canBeReferencedInPrompt": true,
+				"icon": "$(diff)",
+				"userDescription": "Fetch unified diffs for changed files in an Azure DevOps pull request (optionally filtered to one file).",
+				"modelDescription": "Returns unified diff hunks for changed files in an Azure DevOps pull request without requiring branch checkout. Pass filePath to inspect a single file in full, or maxFiles to cap the batch size.",
+				"tags": ["azure-devops", "pull-request", "diff"],
+				"inputSchema": {
+					"type": "object",
+					"properties": {
+						"pullRequestId": {
+							"type": "integer",
+							"description": "Optional pull request ID. Omit to target the open or active PR."
+						},
+						"repository": {
+							"type": "string",
+							"description": "Optional repository name filter."
+						},
+						"filePath": {
+							"type": "string",
+							"description": "Optional repo-relative path to fetch the diff for a single changed file."
+						},
+						"maxFiles": {
+							"type": "integer",
+							"description": "Maximum number of files to include when filePath is omitted (default 25, max 50)."
+						}
+					}
+				}
+			},
+			{
+				"name": "adoWorkbench_getPrThreads",
+				"toolReferenceName": "ado_get_pr_threads",
+				"displayName": "Get Azure DevOps PR Comment Threads",
+				"canBeReferencedInPrompt": true,
+				"icon": "$(comment-discussion)",
+				"userDescription": "Fetch review comment threads (with file/line anchors, status, and replies) for an Azure DevOps pull request.",
+				"modelDescription": "Returns non-system comment threads on an Azure DevOps pull request, including threadId, status, filePath, line number, and all comments. Set onlyUnresolved=true to inspect open feedback.",
+				"tags": ["azure-devops", "pull-request", "comments"],
+				"inputSchema": {
+					"type": "object",
+					"properties": {
+						"pullRequestId": {
+							"type": "integer",
+							"description": "Optional pull request ID. Omit to target the open or active PR."
+						},
+						"repository": {
+							"type": "string",
+							"description": "Optional repository name filter."
+						},
+						"onlyUnresolved": {
+							"type": "boolean",
+							"description": "When true, return only Active or Pending threads."
+						}
+					}
+				}
+			},
+			{
+				"name": "adoWorkbench_getPrPolicies",
+				"toolReferenceName": "ado_get_pr_policies",
+				"displayName": "Get Azure DevOps PR Policies & Checks",
+				"canBeReferencedInPrompt": true,
+				"icon": "$(checklist)",
+				"userDescription": "Fetch branch policy evaluations (build validation, reviewers, comment resolution) and status checks for a PR.",
+				"modelDescription": "Returns Azure DevOps branch policy evaluations, blocking flags, merge status, and custom PR status checks for a pull request.",
+				"tags": ["azure-devops", "pull-request", "policies"],
+				"inputSchema": {
+					"type": "object",
+					"properties": {
+						"pullRequestId": {
+							"type": "integer",
+							"description": "Optional pull request ID. Omit to target the open or active PR."
+						},
+						"repository": {
+							"type": "string",
+							"description": "Optional repository name filter."
+						}
+					}
+				}
+			},
+			{
+				"name": "adoWorkbench_getPrWorkItems",
+				"toolReferenceName": "ado_get_pr_work_items",
+				"displayName": "Get Azure DevOps PR Linked Work Items",
+				"canBeReferencedInPrompt": true,
+				"icon": "$(book)",
+				"userDescription": "Fetch Azure Boards work items linked to a pull request (title, state, description, acceptance criteria).",
+				"modelDescription": "Returns linked Azure Boards work items for an Azure DevOps pull request including ID, type, title, state, assignee, description, and acceptance criteria.",
+				"tags": ["azure-devops", "pull-request", "work-items"],
+				"inputSchema": {
+					"type": "object",
+					"properties": {
+						"pullRequestId": {
+							"type": "integer",
+							"description": "Optional pull request ID. Omit to target the open or active PR."
+						},
+						"repository": {
+							"type": "string",
+							"description": "Optional repository name filter."
+						}
+					}
+				}
+			},
+			{
+				"name": "adoWorkbench_postPrComment",
+				"toolReferenceName": "ado_post_pr_comment",
+				"displayName": "Post Azure DevOps PR Comment",
+				"canBeReferencedInPrompt": true,
+				"icon": "$(comment)",
+				"userDescription": "Post a PR-level comment, file/line inline review thread, or reply to an existing thread on Azure DevOps.",
+				"modelDescription": "Posts a comment on an Azure DevOps pull request. Pass threadId to reply to an existing thread, filePath (+ optional line/endLine/side) to create an inline review thread, or neither to create a PR-level thread.",
+				"tags": ["azure-devops", "pull-request", "comments"],
+				"inputSchema": {
+					"type": "object",
+					"required": ["content"],
+					"properties": {
+						"pullRequestId": {
+							"type": "integer",
+							"description": "Optional pull request ID. Omit to target the open or active PR."
+						},
+						"repository": {
+							"type": "string",
+							"description": "Optional repository name filter."
+						},
+						"content": {
+							"type": "string",
+							"description": "Markdown comment body to post."
+						},
+						"threadId": {
+							"type": "integer",
+							"description": "Existing thread ID to reply to. Omit to start a new thread."
+						},
+						"filePath": {
+							"type": "string",
+							"description": "Optional file path for an inline review thread."
+						},
+						"line": {
+							"type": "integer",
+							"description": "1-based start line number when creating an inline thread."
+						},
+						"endLine": {
+							"type": "integer",
+							"description": "Optional 1-based end line number for multi-line inline threads."
+						},
+						"side": {
+							"type": "string",
+							"enum": ["right", "left"],
+							"description": "Diff side for inline thread anchor (default 'right')."
+						}
+					}
+				}
+			},
+			{
+				"name": "adoWorkbench_resolvePrThread",
+				"toolReferenceName": "ado_resolve_pr_thread",
+				"displayName": "Resolve Azure DevOps PR Thread",
+				"canBeReferencedInPrompt": true,
+				"icon": "$(check)",
+				"userDescription": "Update the status of an Azure DevOps pull request comment thread (fixed, active, wontFix, closed, byDesign).",
+				"modelDescription": "Updates the status of a comment thread on an Azure DevOps pull request. Use status='fixed' to mark a thread Resolved.",
+				"tags": ["azure-devops", "pull-request", "comments"],
+				"inputSchema": {
+					"type": "object",
+					"required": ["threadId", "status"],
+					"properties": {
+						"pullRequestId": {
+							"type": "integer",
+							"description": "Optional pull request ID. Omit to target the open or active PR."
+						},
+						"repository": {
+							"type": "string",
+							"description": "Optional repository name filter."
+						},
+						"threadId": {
+							"type": "integer",
+							"description": "Numeric ID of the comment thread to update."
+						},
+						"status": {
+							"type": "string",
+							"enum": ["fixed", "active", "wontFix", "closed", "byDesign"],
+							"description": "Target thread status ('fixed' = Resolved)."
+						}
+					}
+				}
+			},
+			{
+				"name": "adoWorkbench_votePr",
+				"toolReferenceName": "ado_vote_pr",
+				"displayName": "Vote on Azure DevOps Pull Request",
+				"canBeReferencedInPrompt": true,
+				"icon": "$(thumbsup)",
+				"userDescription": "Cast a reviewer vote (approve, approveWithSuggestions, waitForAuthor, reject, reset) on a pull request.",
+				"modelDescription": "Casts the signed-in user's reviewer vote on an Azure DevOps pull request.",
+				"tags": ["azure-devops", "pull-request", "review"],
+				"inputSchema": {
+					"type": "object",
+					"required": ["vote"],
+					"properties": {
+						"pullRequestId": {
+							"type": "integer",
+							"description": "Optional pull request ID. Omit to target the open or active PR."
+						},
+						"repository": {
+							"type": "string",
+							"description": "Optional repository name filter."
+						},
+						"vote": {
+							"type": "string",
+							"enum": ["approve", "approveWithSuggestions", "waitForAuthor", "reject", "reset"],
+							"description": "Reviewer vote to cast."
+						}
+					}
+				}
+			},
+			{
+				"name": "adoWorkbench_attachReviewReport",
+				"toolReferenceName": "ado_attach_review_report",
+				"displayName": "Attach Structured Code Review Report",
+				"canBeReferencedInPrompt": true,
+				"icon": "$(file-code)",
+				"userDescription": "Validate and upload a code-review-report v1 JSON attachment (.json.txt) to an Azure DevOps pull request.",
+				"modelDescription": "Validates a code-review-report v1 JSON string, uploads it as a .json.txt pull request attachment (required by Azure DevOps extension allowlist), and optionally posts a linked summary comment (auto-resolving if verdict is 'clean' and resolveIfClean=true).",
+				"tags": ["azure-devops", "pull-request", "review"],
+				"inputSchema": {
+					"type": "object",
+					"required": ["reportJson"],
+					"properties": {
+						"pullRequestId": {
+							"type": "integer",
+							"description": "Optional pull request ID. Omit to target the open or active PR."
+						},
+						"repository": {
+							"type": "string",
+							"description": "Optional repository name filter."
+						},
+						"reportJson": {
+							"type": "string",
+							"description": "JSON string conforming to docs/code-review-report.schema.json (v1)."
+						},
+						"fileName": {
+							"type": "string",
+							"description": "Optional attachment filename; normalized to end with .json.txt."
+						},
+						"summaryComment": {
+							"type": "string",
+							"description": "Optional Markdown summary comment to post linking the uploaded attachment."
+						},
+						"resolveIfClean": {
+							"type": "boolean",
+							"description": "When true and verdict is 'clean', automatically marks the posted summary thread as Resolved."
+						}
+					}
+				}
+			}
+		]
 	},
 	"scripts": {
 		"postinstall": "pnpm run update-dts",

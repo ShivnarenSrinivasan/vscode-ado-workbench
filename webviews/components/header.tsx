@@ -80,7 +80,8 @@ function Title({
 	const [inEditMode, setEditMode] = useState(false);
 	const [isOpeningDiffs, setOpeningDiffs] = useState(false);
 	const [currentTitle, setCurrentTitle] = useStateProp(title);
-	const { setTitle, refresh, copyLink, convertToDraft, updatePR, openAllDiffs } = useContext(PullRequestContext);
+	const { setTitle, refresh, copyLink, convertToDraft, updatePR, openAllDiffs, reviewWithAi, fixWithAi } =
+		useContext(PullRequestContext);
 	const canConvertToDraft = !isIssue && !isDraft && state === PullRequestStatus.Active;
 	const handleOpenAllDiffs = async () => {
 		if (isOpeningDiffs) {
@@ -161,6 +162,24 @@ function Title({
 				    action. Every control carries a title + aria-label so it stays discoverable and
 				    keyboard-reachable. */}
 				<div className="title-action-bar">
+					{isActive && !isIssue ? (
+						<>
+							<button
+								className="title-action title-action-text"
+								title="Open Copilot Chat in Agent mode to review this pull request"
+								onClick={() => void reviewWithAi()}
+							>
+								Review PR
+							</button>
+							<button
+								className="title-action title-action-text"
+								title="Open Copilot Chat in Agent mode to address comments and failing checks on this pull request"
+								onClick={() => void fixWithAi()}
+							>
+								Fix PR
+							</button>
+						</>
+					) : null}
 					{canEdit && !inEditMode ? (
 						<>
 							{isActive ? (

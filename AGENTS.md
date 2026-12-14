@@ -26,3 +26,4 @@ Always:
 - **Package `.vsix`:** `pnpm run package`
 - **Conventions:** Use standard Azure DevOps terminology (`Active`, `Completed`, `Abandoned`, `Work Items`, `Boards`, `Pipelines`) rather than GitHub-specific terms (`Open`, `Merged`, `Closed`).
 - **Module size:** Keep new modules cohesive and focused (~400–500 lines max); split along real responsibility boundaries rather than artificially splitting existing files.
+- **Documentation:** Update extension documentation (`README.md`, `CHANGELOG.md`, settings descriptions in `package.json`, and relevant `docs/` files) alongside every user-facing feature, UI change, or setting change — keep docs in sync as part of the same change, not as an afterthought.

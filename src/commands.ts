@@ -25,6 +25,7 @@ import { ITelemetry } from './common/telemetry';
 import { asImageDataURI, fromPRUri, fromReviewUri, ReviewUriParams } from './common/uri';
 import { formatError, gitErrorCode } from './common/utils';
 import { SETTINGS_NAMESPACE, URI_SCHEME_PR, URI_SCHEME_REVIEW } from './constants';
+import { launchPullRequestAiChat } from './lm/prTools';
 import { PullRequestDashboardPanel } from './view/prDashboardPanel';
 import { PullRequestsTreeDataProvider } from './view/prsTreeDataProvider';
 import { ReviewManager } from './view/reviewManager';
@@ -759,6 +760,25 @@ export function registerCommands(
 				return;
 			}
 			await submitVoteToPullRequest(reposManager, pullRequestModel, picked.vote);
+		}),
+	);
+
+	context.subscriptions.push(
+		vscode.commands.registerCommand('adoWorkbench.reviewPullRequestWithAi', async (pr?: PRNode | PullRequestModel) => {
+			const pullRequestModel =
+				(await resolveTargetPullRequest(reposManager, pr)) ?? PullRequestOverviewPanel.getActivePullRequest();
+			if (!pullRequestModel) {
+				return;
+			}
+			await launchPullRequestAiChat(pullRequestModel, 'review');
+		}),
+		vscode.commands.registerCommand('adoWorkbench.fixPullRequestWithAi', async (pr?: PRNode | PullRequestModel) => {
+			const pullRequestModel =
+				(await resolveTargetPullRequest(reposManager, pr)) ?? PullRequestOverviewPanel.getActivePullRequest();
+			if (!pullRequestModel) {
+				return;
+			}
+			await launchPullRequestAiChat(pullRequestModel, 'fix');
 		}),
 	);
 

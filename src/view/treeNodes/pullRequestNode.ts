@@ -18,13 +18,14 @@ import {
 } from '../../azdo/avatarCache';
 import { FolderRepositoryManager } from '../../azdo/folderRepositoryManager';
 import { CommentPermissions, CommentWithPermissions, IFileChangeNode } from '../../azdo/interface';
-import { formatDiagnosticsSummaryLine, getPrDiagnostics, PrReadiness } from '../../azdo/prDiagnosticsService';
+import { formatDiagnosticsSummaryLine, getPrDiagnostics } from '../../azdo/prDiagnosticsService';
 import { PullRequestModel } from '../../azdo/pullRequestModel';
 import { getPositionFromThread, removeLeadingSlash } from '../../azdo/utils';
 import { mapThreadsToBase, mapThreadsToModified } from '../../common/commentingRanges';
 import { getZeroBased } from '../../common/diffPositionMapping';
 import { GitChangeType, SlimFileChange } from '../../common/file';
 import Logger from '../../common/logger';
+import { PrAvatarBadgeKind, resolvePrAvatarBadge } from '../../common/statusMeta';
 import { fromPRUri, toPRUriAzdo } from '../../common/uri';
 import { formatError } from '../../common/utils';
 import { SETTINGS_NAMESPACE } from '../../constants';
@@ -301,19 +302,25 @@ export class PRNode extends TreeNode {
 		return buildPullRequestTooltip(this.pullRequestModel, repoLabel, currentBranchIsForThisPR);
 	}
 
-	private getStatusThemeIcon(readiness: PrReadiness): vscode.ThemeIcon {
-		if (readiness === 'fail') {
-			return new vscode.ThemeIcon('error', new vscode.ThemeColor('testing.iconFailed'));
+	private getStatusThemeIcon(badge: PrAvatarBadgeKind): vscode.ThemeIcon {
+		switch (badge) {
+			case 'draft':
+				return new vscode.ThemeIcon('edit', new vscode.ThemeColor('descriptionForeground'));
+			case 'approved':
+			case 'approvedWithSuggestions':
+				return new vscode.ThemeIcon('pass', new vscode.ThemeColor('testing.iconPassed'));
+			case 'waiting':
+				return new vscode.ThemeIcon('clock', new vscode.ThemeColor('editorWarning.foreground'));
+			case 'rejected':
+				return new vscode.ThemeIcon('error', new vscode.ThemeColor('testing.iconFailed'));
+			default:
+				return new vscode.ThemeIcon('git-pull-request');
 		}
-		if (readiness === 'warn') {
-			return new vscode.ThemeIcon('question', new vscode.ThemeColor('editorWarning.foreground'));
-		}
-		return new vscode.ThemeIcon('pass', new vscode.ThemeColor('testing.iconPassed'));
 	}
 
-	private getAuthorIconPath(readiness: PrReadiness): vscode.Uri | vscode.ThemeIcon {
+	private getAuthorIconPath(badge: PrAvatarBadgeKind): vscode.Uri | vscode.ThemeIcon {
 		if (!vscode.workspace.getConfiguration(SETTINGS_NAMESPACE).get<boolean>('showAvatars', true)) {
-			return this.getStatusThemeIcon(readiness);
+			return this.getStatusThemeIcon(badge);
 		}
 		const authorName =
 			this.pullRequestModel.item.createdBy?.displayName || this.pullRequestModel.item.createdBy?.uniqueName;
@@ -328,7 +335,10 @@ export class PRNode extends TreeNode {
 			});
 		}
 		const baseAvatar = cachedAvatar ?? generateInitialsAvatarDataUri(authorName);
-		return vscode.Uri.parse(composeAvatarWithStatusBadge(baseAvatar, readiness));
+		if (badge === 'none') {
+			return vscode.Uri.parse(baseAvatar);
+		}
+		return vscode.Uri.parse(composeAvatarWithStatusBadge(baseAvatar, badge));
 	}
 
 	private buildTooltipWithDiagnostics(
@@ -385,7 +395,8 @@ export class PRNode extends TreeNode {
 		const description = `#${formattedPRNumber}${authorSuffix}${blockerSuffix}${autoCompleteSuffix}`;
 
 		const diag = getPrDiagnostics(this.pullRequestModel);
-		const iconPath = this.getAuthorIconPath(diag.readiness);
+		const avatarBadge = resolvePrAvatarBadge(isDraft, diag.myVote);
+		const iconPath = this.getAuthorIconPath(avatarBadge);
 		const resourceUri = PrDiagnosticsDecorationProvider.track(this.pullRequestModel);
 
 		const showHoverCards = vscode.workspace.getConfiguration(SETTINGS_NAMESPACE).get<boolean>('showHoverCards', true);

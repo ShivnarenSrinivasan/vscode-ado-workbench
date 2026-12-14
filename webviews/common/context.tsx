@@ -282,6 +282,10 @@ export class PRContext {
 
 	public openAllDiffs = () => this.postMessage({ command: 'pr.open-all-diffs' });
 
+	public reviewWithAi = () => this.postMessage({ command: 'pr.ai-review' });
+
+	public fixWithAi = () => this.postMessage({ command: 'pr.ai-fix' });
+
 	setPR = (pr: PullRequest) => {
 		this.pr = pr;
 		setState(this.pr);

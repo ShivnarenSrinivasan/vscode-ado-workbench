@@ -240,14 +240,19 @@
 	font-size: 12px;
 }
 
-.wi-relations li {
-	margin-bottom: 6px;
+.wi-relations .wi-rel-item {
+	padding: 5px 0;
+}
+
+.wi-relations .wi-rel-item:not(:first-child) {
+	border-top: 1px solid var(--azdo-border-subtle);
 }
 
 .wi-rel-kind {
 	text-transform: uppercase;
 	font-size: 10px;
 	opacity: 0.75;
+	color: var(--vscode-descriptionForeground);
 }
 
 .wi-custom-fields {

@@ -13,8 +13,10 @@ import {
 	WorkItemFieldUpdate,
 	WorkItemRelationSummary,
 } from '../../src/boards/boardsService';
+import { getPrStatusMeta } from '../../src/common/statusMeta';
 import { getMessageHandler, MessageHandler } from '../common/message';
 import { RichHtmlEditor, RichHtmlRenderer } from '../components/richHtml';
+import { PrBranchIcon, PrStatusBadge, WorkItemStateBadge, WorkItemTypeIcon } from '../components/statusIcons';
 
 export function main() {
 	const root = document.querySelector('#app');
@@ -120,39 +122,59 @@ function RelationRow({
 	readonly onOpenWorkItem: (id: number) => void;
 }) {
 	if (rel.kind === 'pullRequest' && rel.prId) {
+		const meta = getPrStatusMeta(rel.prStatus);
+		const statusSuffix = rel.prStatus === undefined ? '' : ` (${meta.label})`;
 		return (
-			<li>
-				<span className="wi-rel-kind">{rel.kind}</span>{' '}
+			<li className={`wi-rel-item wi-rel-pr${meta.isAbandoned ? ' related-pr-abandoned' : ''}`}>
 				<a
+					className="related-pr-link"
 					href="#"
+					title={`!${rel.prId}${statusSuffix} — ${rel.title}`}
 					onClick={e => {
 						e.preventDefault();
 						onOpenPullRequest(rel.prId!, rel.prRepoId, rel.prProject);
 					}}
 				>
-					{rel.title}
+					<div className="related-pr-top">
+						<PrBranchIcon />
+						<span className="related-pr-id">!{rel.prId}</span>
+						<span className="related-pr-title">{rel.title}</span>
+					</div>
+					{rel.prStatus !== undefined ? (
+						<div className="related-pr-meta">
+							<PrStatusBadge status={rel.prStatus} />
+						</div>
+					) : null}
 				</a>
 			</li>
 		);
 	}
 	if (rel.targetId) {
 		return (
-			<li>
-				<span className="wi-rel-kind">{rel.kind}</span>{' '}
+			<li className="wi-rel-item wi-rel-workitem">
 				<a
+					className="work-item-link"
 					href="#"
+					title={[rel.workItemType, rel.title, rel.state ? `(${rel.state})` : undefined].filter(Boolean).join(' ')}
 					onClick={e => {
 						e.preventDefault();
 						onOpenWorkItem(rel.targetId!);
 					}}
 				>
-					{rel.title}
+					<div className="work-item-top">
+						<WorkItemTypeIcon type={rel.workItemType} />
+						<span className="work-item-title">{rel.title}</span>
+					</div>
+					<div className="work-item-meta">
+						<span className="wi-rel-kind">{rel.kind}</span>
+						<WorkItemStateBadge state={rel.state} />
+					</div>
 				</a>
 			</li>
 		);
 	}
 	return (
-		<li>
+		<li className="wi-rel-item">
 			<span className="wi-rel-kind">{rel.kind}</span> <span>{rel.title}</span>
 		</li>
 	);

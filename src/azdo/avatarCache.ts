@@ -67,27 +67,42 @@ function hashString(input: string): number {
 const initialsCache = new Map<string, string>();
 const badgedAvatarCache = new Map<string, string>();
 
-export type AvatarStatusOverlay = 'ok' | 'warn' | 'fail';
+import { PrAvatarBadgeKind } from '../common/statusMeta';
+
+export type AvatarStatusOverlay = Exclude<PrAvatarBadgeKind, 'none'>;
 
 const OVERLAY_STYLE: Record<AvatarStatusOverlay, { bg: string; glyph: string }> = {
-	ok: {
+	draft: {
+		bg: '#64748b',
+		glyph:
+			'<path d="M21.4 26.8l.7-2.5 3.6-3.6 1.8 1.8-3.6 3.6-2.5.7z" fill="#ffffff"/>',
+	},
+	approved: {
 		bg: '#22c55e',
-		glyph: '<path d="M21.2 24.4l2.1 2.1 4.1-4.3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+		glyph:
+			'<path d="M21.2 24.4l2.1 2.1 4.1-4.3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
 	},
-	warn: {
+	approvedWithSuggestions: {
+		bg: '#16a34a',
+		glyph:
+			'<path d="M20.6 24.6l1.7 1.7 3.3-3.5" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>' +
+			'<circle cx="27.3" cy="26.4" r="1.45" fill="#fde047"/>',
+	},
+	waiting: {
 		bg: '#eab308',
-		glyph: '<text x="24.2" y="27.4" text-anchor="middle" fill="#18181b" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="9.5" font-weight="800">?</text>',
+		glyph:
+			'<path d="M24.2 21.3v3.1l2.2 1.3" fill="none" stroke="#18181b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
 	},
-	fail: {
+	rejected: {
 		bg: '#ef4444',
-		glyph: '<path d="M21.8 21.8l4.8 4.8M26.6 21.8l-4.8 4.8" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>',
+		glyph:
+			'<path d="M21.8 21.8l4.8 4.8M26.6 21.8l-4.8 4.8" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>',
 	},
 };
 
 /**
- * Composites a crisp bottom-right circular status badge (`ok` green ✓, `warn` amber ?, `fail` red ✗)
- * over any avatar `data:` URI (photo or initials SVG) so TreeItem.iconPath carries both author
- * identity and PR readiness at a glance.
+ * Composites a crisp bottom-right circular Draft / reviewer-vote badge over any avatar `data:` URI
+ * (photo or initials SVG) so TreeItem.iconPath carries both author identity and your review state.
  */
 export function composeAvatarWithStatusBadge(avatarDataUri: string, status: AvatarStatusOverlay): string {
 	const cacheKey = `${status}:${avatarDataUri}`;

@@ -12,7 +12,9 @@ import { getClosedCommentDescription } from './header';
 import { checkIcon, crossIcon, plusIcon } from './icon';
 import { REVIEW_STATE_ICON, Reviewer, VOTE_STATE_TEXT } from './reviewer';
 import { nbsp } from './space';
+import { PrBranchIcon, PrStatusBadge, WorkItemStateBadge, WorkItemTypeIcon } from './statusIcons';
 import { ILabel, ReviewState } from '../../src/azdo/interface';
+import { getPrStatusMeta, sortRelatedPullRequests } from '../../src/common/statusMeta';
 import { PullRequest, RelatedPullRequest } from '../common/cache';
 import PullRequestContext from '../common/context';
 
@@ -103,7 +105,7 @@ export default function Sidebar({
 						<div className="section-title">Related Pull Requests</div>
 					</div>
 					<div className="related-pr-body-container">
-						{relatedPRs.map(relatedPR => (
+						{sortRelatedPullRequests(relatedPRs).map(relatedPR => (
 							<RelatedPR key={relatedPR.id} {...relatedPR} />
 						))}
 					</div>
@@ -137,13 +139,24 @@ function Label({ name, canDelete }: ILabel & { canDelete: boolean }) {
 	);
 }
 
-const RelatedPR = (relatedPR: RelatedPullRequest) => (
-	<div className="section-item related-pr">
-		<a href={relatedPR.url} title={relatedPR.title}>
-			<span className="related-pr-id">!{relatedPR.id}</span> {relatedPR.title}
-		</a>
-	</div>
-);
+const RelatedPR = (relatedPR: RelatedPullRequest) => {
+	const meta = getPrStatusMeta(relatedPR.status);
+	const tooltip = `!${relatedPR.id} (${meta.label}) — ${relatedPR.title}`;
+	return (
+		<div className={`section-item related-pr${meta.isAbandoned ? ' related-pr-abandoned' : ''}`}>
+			<a className="related-pr-link" href={relatedPR.url} title={tooltip}>
+				<div className="related-pr-top">
+					<PrBranchIcon />
+					<span className="related-pr-id">!{relatedPR.id}</span>
+					<span className="related-pr-title">{relatedPR.title}</span>
+				</div>
+				<div className="related-pr-meta">
+					<PrStatusBadge status={relatedPR.status} />
+				</div>
+			</a>
+		</div>
+	);
+};
 
 function WorkItem(workItem: WorkItem & { canDelete: boolean }) {
 	const canDelete = workItem.canDelete;
@@ -174,12 +187,25 @@ function WorkItem(workItem: WorkItem & { canDelete: boolean }) {
 
 const WorkItemDetails = (workItem: WorkItem) => {
 	const { openWorkItem } = useContext(PullRequestContext);
+	const type = typeof workItem.fields?.['System.WorkItemType'] === 'string' ? workItem.fields['System.WorkItemType'] : undefined;
+	const title = typeof workItem.fields?.['System.Title'] === 'string' ? workItem.fields['System.Title'] : '';
+	const state = typeof workItem.fields?.['System.State'] === 'string' ? workItem.fields['System.State'] : undefined;
+	const tooltipParts = [`#${workItem.id}`];
+	if (type) {
+		tooltipParts.push(type);
+	}
+	if (state) {
+		tooltipParts.push(`(${state})`);
+	}
+	if (title) {
+		tooltipParts.push(`— ${title}`);
+	}
 	return (
 		<div className="work-item-container">
 			<a
 				className="work-item-link"
 				href={workItem._links?.['html']?.['href'] ?? '#'}
-				title={`Open Work Item #${workItem.id} in Azure DevOps Workbench`}
+				title={tooltipParts.join(' ')}
 				onClick={e => {
 					if (!workItem.id) {
 						return;
@@ -188,10 +214,18 @@ const WorkItemDetails = (workItem: WorkItem) => {
 					void openWorkItem(workItem.id);
 				}}
 			>
-				<div className="work-item-type">{workItem.fields?.['System.WorkItemType']}</div>
-				<div className="work-item-title">
-					{workItem.id}: {workItem.fields?.['System.Title']}
+				<div className="work-item-top">
+					<WorkItemTypeIcon type={type} />
+					<span className="work-item-title">
+						{type ? `${type} ` : ''}
+						{workItem.id}: {title}
+					</span>
 				</div>
+				{state ? (
+					<div className="work-item-meta">
+						<WorkItemStateBadge state={state} />
+					</div>
+				) : null}
 			</a>
 		</div>
 	);

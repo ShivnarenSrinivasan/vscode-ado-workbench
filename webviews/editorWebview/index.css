@@ -1538,38 +1538,29 @@ code {
 	margin-left: auto;
 }
 
-.work-item-type {
-	font-size: 0.7rem;
-	padding-bottom: 3px;
-}
-
-.work-item-title {
-	word-wrap: break-word;
-	width: 80%;
+.work-item-container {
+	flex: 1;
+	min-width: 0;
 }
 
 .work-item {
-	padding: 2px 0 2px var(--azdo-space-2);
-	/* height: 16px; */
+	padding: 4px 0;
 	border-radius: 2px;
-	/* background: var(--vscode-badge-background); */
-	/* color: var(--vscode-badge-foreground); */
-	/* white-space: nowrap; */
+	align-items: flex-start;
 }
 
-.work-item-body-container .work-item:not(:first-child) {
+.work-item-body-container .work-item:not(:first-child),
+.related-pr-body-container .related-pr:not(:first-child) {
 	margin-top: var(--azdo-space-1);
-	padding-top: var(--azdo-space-1);
-	border-top: 1px solid var(--vscode-foreground);
+	padding-top: var(--azdo-space-2);
+	border-top: 1px solid var(--azdo-border-subtle);
+}
+
+.related-pr {
+	padding: 4px 0;
 }
 
 .work-item-container a {
-	text-decoration: none;
-	color: inherit;
-}
-
-.work-item-container:hover {
-	outline: 1px solid var(--vscode-focusBorder);
 	text-decoration: none;
 	color: inherit;
 }

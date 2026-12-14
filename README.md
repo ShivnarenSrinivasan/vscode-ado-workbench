@@ -12,16 +12,18 @@ Works with git repositories on Azure DevOps Services (dev.azure.com). TFVC is no
 
 - Browse, check out, and review PRs from a streamlined **Pull Requests** sidebar view with **Filter**, **Group By** (`Flat`, `Repository`, `Author`, `Vote / Status`), **Sort By** (`Recent Activity`, `Created Date`, `Title`, `Work Item Priority`), and **Show more** pagination across **multiple Azure DevOps projects** in one workspace
 - Track review progress with native folder- and file-level **Viewed** checkboxes persisted per PR and commit
-- Inspect PRs quickly with interactive **hover cards** (description excerpt, review status, tags, and clickable repo/PR/work-item links) and colored initials avatars when no profile photo is set
-- Open the full-tab **Pull Request Dashboard** with multi-select faceted filters (Repos, Authors, PR Tags, Votes, Draft/Ready, plus lazy-loaded linked Work Item Type, Priority, and Tags), saved query presets, and per-section pagination
+- Inspect PRs quickly with interactive **hover cards** (description excerpt, review status, tags, and clickable repo/PR/work-item links), **Draft / your-vote avatar badges** (`Draft`, `Approved`, `Approved with suggestions`, `Waiting for author`, `Rejected`), and **right-side PR health badges** (`✕` for failing checks/conflicts/blockers, unresolved comment counts, or `●` for new pushes/comments since last viewed)
+- Open the full-tab **Pull Request Dashboard** with a unified deduplicated Active PR list, scope & attention chips (`All active`, `Waiting for me`, `Created by me`, `Needs attention`), diagnostic pills (Checks, Comments, Code review, New push), multi-select faceted filters, and saved query presets
+- Review structured **Code review** reports in a dedicated PR Overview tab, inspect rolled-up changed-file trees in **Files changed**, and navigate clickable file/line and symbol references without switching branches
+- Launch **Review PR** or **Fix PR** directly from the PR Overview header or PR sidebar context menu to open Copilot Chat in Agent mode backed by 9 built-in deferred Language Model Tools (`#ado_get_pull_request`, `#ado_get_pr_diff`, `#ado_get_pr_threads`, `#ado_get_pr_policies`, `#ado_get_pr_work_items`, `#ado_post_pr_comment`, `#ado_resolve_pr_thread`, `#ado_vote_pr`, `#ado_attach_review_report`)
 - Cast real ADO **reviewer votes** (Approve, Approve with suggestions, Wait for author, Reject) from the sidebar, the description page, or the command palette
 - See exactly **which branch policies block completion**: minimum reviewers, comment resolution, required reviewers, work item linking, and build validation, with build click-through and re-queue
 - **Set or cancel auto-complete** with merge strategy, merge commit message, delete-source-branch, and work item transition options; strategy choices respect the branch's "Limit merge types" policy
 - Comment on code with **thread statuses** (Active, Resolved, Won't fix, Closed, Pending) that stay anchored to the right lines across new pushes
 - **Create pull requests** and drafts from the current branch, with the target branch prefilled from the repository default and work items linked from the branch name
 - Manage the whole lifecycle: publish drafts, convert back to draft, complete, and clean up branches afterward
-- Reference **work items** with `#` / `AB#` autocomplete in comments and the description, link/view/remove them on a PR, and open them from linkified `#id` references in comment text
-- Reference other **pull requests** with `!` autocomplete, and see related PRs that share a work item with the current one
+- Reference **work items** with `#` / `AB#` autocomplete in comments and the description, link/view/remove them on a PR with type icons and colored state indicators, and open them from linkified `#id` references in comment text
+- Reference other **pull requests** with `!` autocomplete, and see related PRs (in both PR Overview and Work Item views) with status icons (`Active`, `Completed`, `Abandoned`) and abandoned PRs explicitly called out
 - Add and remove **labels** (Azure DevOps tags) on a PR from the sidebar
 - Find PRs **waiting on your review** in a dedicated list: active PRs where you are a reviewer and have not voted yet
 - **Review every changed file in one scrollable editor** (like the Files tab on Azure DevOps) with Open All Changes, with or without checking the PR out, optionally with test files listed last
@@ -103,7 +105,9 @@ All settings live under **`adoWorkbench.*`** (organized into **Connection & Gene
 - `adoWorkbench.queries` — Structured custom PR queries rendered as sidebar filters and Dashboard webview presets (supports `repos`, `authors`, `tags`, `reviewers`, `vote`/`votes`, `isDraft`, `targetBranch`, `workItemTypes`, `workItemPriorities`, `workItemTags`, `sortBy`, `sortDirection`, `groupBy`).
 - `adoWorkbench.repositories` — Optional per-repository badge overrides (`{ label, icon, color }`) keyed by folder or repository name.
 - `adoWorkbench.fileListLayout` — Changed files layout (`tree` or `flat`).
-- `adoWorkbench.showAvatars` / `adoWorkbench.showHoverCards` — Toggle authenticated author avatars (with colored initials fallback) and rich Markdown PR hover cards.
+- `adoWorkbench.showAvatars` / `adoWorkbench.showHoverCards` — Toggle authenticated author avatars (with colored initials fallback and Draft/vote overlay badges) and rich Markdown PR hover cards.
+- `adoWorkbench.diagnostics.enabled` / `adoWorkbench.diagnostics.cacheTtlMinutes` — Toggle background PR diagnostics (checks, unresolved comments, code review verdicts, new activity) and configure change-aware cache expiry (`0` = invalidate only on PR head/vote/merge-status change, PR open, or manual refresh).
+- `adoWorkbench.ai.reviewPrompt` / `adoWorkbench.ai.fixPrompt` — Optional custom prompt templates for the **Review PR** and **Fix PR** actions (supports `{prId}`, `{title}`, `{repository}`, `{sourceBranch}`, `{targetBranch}`, `{url}` placeholders).
 - `adoWorkbench.defaultMergeMethod` — Default merge strategy (`NoFastForward`, `Squash`, `Rebase`, `RebaseMerge`).
 - `adoWorkbench.diffBase` — Diff base commit (`mergebase` or `head`).
 - `adoWorkbench.openAllChanges.testFilesLast` / `testFilePatterns` — List test files last in **Open All Changes**.

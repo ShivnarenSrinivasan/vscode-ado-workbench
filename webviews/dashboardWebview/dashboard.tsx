@@ -18,9 +18,11 @@ import {
 	queryNeedsWorkItems,
 	sortPrCandidates,
 } from '../../src/common/prQuery';
+import { resolvePrAvatarBadge } from '../../src/common/statusMeta';
 import { getStatus } from '../components/header';
 import { copyIcon } from '../components/icon';
 import { REVIEW_STATE_ICON, VOTE_STATE_TEXT } from '../components/reviewer';
+import { PrAvatarBadge } from '../components/statusIcons';
 import { Timestamp } from '../components/timestamp';
 import { AuthorLink, Avatar } from '../components/user';
 
@@ -860,6 +862,7 @@ function PullRequestRow({
 	onCopyLink: (key: string) => void;
 }>) {
 	const status = getStatus((entry.state ?? PullRequestStatus.NotSet) as PullRequestStatus, entry.isDraft);
+	const avatarBadge = resolvePrAvatarBadge(entry.isDraft, entry.diagnostics?.myVote);
 	const open = () => onOpenPullRequest(entry.key);
 	// Show whichever timestamp the current sort is ordering by, so the visible order and the visible
 	// date agree - "Recent activity" falls back to createdAt for a PR with no push/close recorded.
@@ -880,7 +883,10 @@ function PullRequestRow({
 				open();
 			}}
 		>
-			<Avatar url={entry.author.url ?? ''} avatarUrl={entry.author.avatarUrl ?? ''} />
+			<div className="dashboard-author-avatar">
+				<Avatar url={entry.author.url ?? ''} avatarUrl={entry.author.avatarUrl ?? ''} />
+				<PrAvatarBadge kind={avatarBadge} />
+			</div>
 			<div className="dashboard-row-main">
 				<div className="dashboard-row-title">
 					<span
