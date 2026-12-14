@@ -10,7 +10,7 @@ import { DirectoryTreeNode } from './directoryTreeNode';
 import { GitFileChangeNode, InMemFileChangeNode, RemoteFileChangeNode } from './fileChangeNode';
 import { buildPullRequestTooltip } from './prTooltip';
 import { TreeNode, TreeNodeParent } from './treeNode';
-import { fetchAvatarAsDataUri, getCachedAvatar } from '../../azdo/avatarCache';
+import { fetchAvatarAsDataUri, generateInitialsAvatarDataUri, getCachedAvatar } from '../../azdo/avatarCache';
 import { FolderRepositoryManager } from '../../azdo/folderRepositoryManager';
 import { CommentPermissions, CommentWithPermissions, IFileChangeNode } from '../../azdo/interface';
 import { PullRequestModel } from '../../azdo/pullRequestModel';
@@ -298,6 +298,8 @@ export class PRNode extends TreeNode {
 		if (!vscode.workspace.getConfiguration(SETTINGS_NAMESPACE).get<boolean>('showAvatars', true)) {
 			return new vscode.ThemeIcon('git-pull-request');
 		}
+		const authorName =
+			this.pullRequestModel.item.createdBy?.displayName || this.pullRequestModel.item.createdBy?.uniqueName;
 		const rawAvatarUrl = this.pullRequestModel.item.createdBy?.imageUrl;
 		const cachedAvatar = getCachedAvatar(rawAvatarUrl);
 		if (rawAvatarUrl && !cachedAvatar && !this._avatarFetchTriggered) {
@@ -308,7 +310,10 @@ export class PRNode extends TreeNode {
 				}
 			});
 		}
-		return cachedAvatar ? vscode.Uri.parse(cachedAvatar) : new vscode.ThemeIcon('git-pull-request');
+		if (cachedAvatar) {
+			return vscode.Uri.parse(cachedAvatar);
+		}
+		return vscode.Uri.parse(generateInitialsAvatarDataUri(authorName));
 	}
 
 	getTreeItem(): vscode.TreeItem {

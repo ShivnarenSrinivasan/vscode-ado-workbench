@@ -338,7 +338,7 @@ const OutcomeSummary = () => {
 		<div className="section outcome-card">
 			<div className="outcome-status">
 				<span className={`status-dot ${isMerged ? 'status-dot-success' : 'status-dot-muted'}`} />
-				<span className={`outcome-label${isMerged ? '' : ' text-muted'}`}>{isMerged ? 'Merged' : 'Abandoned'}</span>
+				<span className={`outcome-label${isMerged ? '' : ' text-muted'}`}>{isMerged ? 'Completed' : 'Abandoned'}</span>
 			</div>
 			<div className="outcome-threads text-muted">{getClosedCommentDescription(pr.threads ?? [])}</div>
 			{myVote !== 0 ? (

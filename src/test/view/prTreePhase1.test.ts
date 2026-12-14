@@ -28,7 +28,7 @@ function createFakePrModel(overrides: Record<string, unknown> = {}) {
 		remote: { repositoryName: 'repo' },
 		item: {
 			title: 'Add checkbox support',
-			description: '<p>Detailed <b>PR</b> description</p>',
+			description: '## Summary\n<p>Detailed <b>PR</b> description fixing AB#2001 and #2002</p>\n- Item one',
 			creationDate: new Date('2026-12-10T12:00:00Z'),
 			createdBy: { displayName: 'Jane Doe', uniqueName: 'jane@example.com' },
 			repository: { name: 'repo', project: { name: 'proj' } },
@@ -64,9 +64,14 @@ describe('Phase 1 PR tooltip and Viewed checkboxes', function () {
 			const first = buildPullRequestTooltip(pr, 'repo');
 			const second = buildPullRequestTooltip(pr, 'repo');
 			assert.strictEqual(first, second, 'expected cached MarkdownString instance');
-			assert.ok(first.value.includes('**proj/repo** • Jane Doe'));
-			assert.ok(first.value.includes('**Add checkbox support** #42'));
-			assert.ok(first.value.includes('Detailed PR description'));
+			assert.ok(first.value.includes('[proj/repo](https://dev.azure.com/org/proj/_git/repo) • Jane Doe'));
+			assert.ok(
+				first.value.includes('**Add checkbox support** [#42](https://dev.azure.com/org/proj/_git/repo/pullrequest/42)'),
+			);
+			assert.ok(!first.value.includes('## '), 'heading markers must be stripped so excerpt does not render as H2');
+			assert.ok(first.value.includes('Summary Detailed PR description fixing'));
+			assert.ok(first.value.includes('[#2001](https://dev.azure.com/org/proj/_workitems/edit/2001)'));
+			assert.ok(first.value.includes('[#2002](https://dev.azure.com/org/proj/_workitems/edit/2002)'));
 			assert.ok(first.value.includes('*Approved*'));
 			assert.ok(first.value.includes('`ux`'));
 

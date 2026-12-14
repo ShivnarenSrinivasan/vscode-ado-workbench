@@ -256,11 +256,11 @@ const CheckoutButtons = ({
 
 export function getStatus(state: PullRequestStatus, isDraft: boolean) {
 	if (state === PullRequestStatus.Completed) {
-		return 'Merged';
+		return 'Completed';
 	} else if (state === PullRequestStatus.Active) {
-		return isDraft ? 'Draft' : 'Open';
+		return isDraft ? 'Draft' : 'Active';
 	} else {
-		return 'Closed';
+		return 'Abandoned';
 	}
 }
 

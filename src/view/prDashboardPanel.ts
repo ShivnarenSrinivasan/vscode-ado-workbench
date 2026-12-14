@@ -17,12 +17,15 @@ import {
 } from './dashboardData';
 import { FolderRepositoryManager } from '../azdo/folderRepositoryManager';
 import { PRType } from '../azdo/interface';
+import { enrichPullRequestsWithWorkItems, getCachedPrWorkItems } from '../azdo/prWorkItemEnrichment';
 import { PullRequestModel } from '../azdo/pullRequestModel';
 import { PullRequestOverviewPanel } from '../azdo/pullRequestOverview';
 import { RepositoriesManager } from '../azdo/repositoriesManager';
 import { AzdoUserManager } from '../azdo/userManager';
 import { AzdoWorkItem } from '../azdo/workItem';
 import { buildShareableLink, deepLinkParamsFromPullRequest } from '../common/deepLink';
+import { LinkedWorkItemSummary, PrQueryFilter } from '../common/prQuery';
+import { RepoDisplayMap, resolveRepoDisplay } from '../common/repoDisplay';
 import { ITelemetry } from '../common/telemetry';
 import { getNonce, IRequestMessage, WebviewBase } from '../common/webview';
 import { SETTINGS_NAMESPACE } from '../constants';
@@ -30,6 +33,7 @@ import { SETTINGS_NAMESPACE } from '../constants';
 interface DashboardEntryPayload {
 	key: string;
 	repoLabel: string;
+	repoDisplay: { label: string; color?: string };
 	number: number;
 	title: string;
 	url: string;
@@ -42,6 +46,8 @@ interface DashboardEntryPayload {
 	state: number | undefined;
 	blocker?: 'conflicts' | 'blocked by policy';
 	autoComplete: boolean;
+	tags: string[];
+	workItems?: LinkedWorkItemSummary[];
 	reviewers: { name: string | undefined; url: string | undefined; avatarUrl: string | undefined; vote: number }[];
 }
 
@@ -67,34 +73,38 @@ function getBlocker(mergeStatus: PullRequestAsyncStatus | undefined): 'conflicts
 }
 
 function toPayload(folderManager: FolderRepositoryManager, pr: PullRequestModel): DashboardEntryPayload {
+	const repoKey = path.basename(folderManager.repository.rootUri.fsPath);
+	const repoMap = vscode.workspace.getConfiguration(SETTINGS_NAMESPACE).get<RepoDisplayMap>('repositories');
+	const resolvedRepo = resolveRepoDisplay(repoKey, repoMap);
+
 	return {
 		key: entryKey(folderManager, pr),
-		repoLabel: path.basename(folderManager.repository.rootUri.fsPath),
+		repoLabel: repoKey,
+		repoDisplay: { label: resolvedRepo.label, color: resolvedRepo.color },
 		number: pr.getPullRequestId(),
 		title: pr.item.title ?? '',
 		url: pr.url,
 		createdAt: pr.item.creationDate as unknown as string | undefined,
 		activityAt: getActivityDate(pr)?.toISOString(),
-		// Already resolved with zero extra requests: FolderRepositoryManager.getPullRequests() resolves
-		// head/base for every PR it fetches (convertAzdoPullRequestToRawPullRequest), so this is free
-		// to show here. Line-level +/- counts deliberately aren't: they need a separate per-PR diff
-		// fetch (getMergeBase + getCommitDiffs), which would multiply the request count by the
-		// category size - not worth it for a list view like this.
 		sourceBranch: pr.head?.ref,
 		targetBranch: pr.base?.ref,
 		author: {
 			name: pr.item.createdBy?.displayName,
 			url: pr.item.createdBy?.url,
-			avatarUrl: pr.item.createdBy?.['_links']?.['avatar']?.['href'] ?? pr.item.createdBy?.imageUrl,
+			avatarUrl: pr.item.createdBy?.imageUrl ?? pr.item.createdBy?.['_links']?.['avatar']?.['href'],
 		},
 		isDraft: !!pr.isDraft,
 		state: pr.item.status,
 		blocker: getBlocker(pr.item.mergeStatus),
 		autoComplete: !!pr.item.autoCompleteSetBy,
+		tags: (pr.item.labels ?? [])
+			.filter(l => l.active !== false && l.name)
+			.map(l => l.name!),
+		workItems: getCachedPrWorkItems(pr.url),
 		reviewers: (pr.item.reviewers ?? []).map(r => ({
 			name: r.displayName,
 			url: r.url,
-			avatarUrl: r['_links']?.['avatar']?.['href'] ?? r.imageUrl,
+			avatarUrl: r.imageUrl ?? r['_links']?.['avatar']?.['href'],
 			vote: r.vote ?? 0,
 		})),
 	};
@@ -106,7 +116,7 @@ function toPayload(folderManager: FolderRepositoryManager, pr: PullRequestModel)
 // (author, reviewers, blockers) fits on screen at once.
 export class PullRequestDashboardPanel extends WebviewBase {
 	public static readonly ID: string = 'PullRequestDashboardPanel';
-	protected static readonly _viewType: string = 'PullRequestDashboard';
+	protected static readonly _viewType: string = 'adoWorkbench.PullRequestDashboard';
 	private static _panel: PullRequestDashboardPanel | undefined;
 
 	protected readonly _panel: vscode.WebviewPanel;
@@ -180,6 +190,16 @@ export class PullRequestDashboardPanel extends WebviewBase {
 		// this same event everywhere - without it, a just-merged PR stuck around in "All Active" on
 		// this page until the user remembered to hit Refresh themselves.
 		this._disposables.push(onDidUpdatePR(() => void this.refreshAll()));
+		this._disposables.push(
+			vscode.workspace.onDidChangeConfiguration(e => {
+				if (
+					e.affectsConfiguration(`${SETTINGS_NAMESPACE}.queries`) ||
+					e.affectsConfiguration(`${SETTINGS_NAMESPACE}.repositories`)
+				) {
+					void this.postDashboardUpdate();
+				}
+			}),
+		);
 
 		/* __GDPR__
 			"pr.dashboard.openPage" : {}
@@ -209,6 +229,9 @@ export class PullRequestDashboardPanel extends WebviewBase {
 				return this.openPullRequest(message);
 			case 'dashboard.copyLink':
 				return this.copyLink(message);
+			case 'dashboard.enrichWorkItems':
+				await this.enrichWorkItems();
+				return this._replyMessage(message, {});
 			default:
 				return this.MESSAGE_UNHANDLED;
 		}
@@ -284,6 +307,23 @@ export class PullRequestDashboardPanel extends WebviewBase {
 		await this.postClosedUpdate();
 	}
 
+	private async enrichWorkItems(): Promise<void> {
+		const seen = new Map<string, PullRequestModel>();
+		for (const entries of this._categoryEntries.values()) {
+			for (const { pr } of entries) {
+				seen.set(pr.url, pr);
+			}
+		}
+		for (const { pr } of this._closedEntries) {
+			seen.set(pr.url, pr);
+		}
+		await enrichPullRequestsWithWorkItems([...seen.values()]);
+		await this.postDashboardUpdate();
+		if (this._closedEntries.length > 0) {
+			await this.postClosedUpdate();
+		}
+	}
+
 	private async postDashboardUpdate(): Promise<void> {
 		const categories: DashboardCategoryPayload[] = DASHBOARD_CATEGORIES.map(({ type, label }) => {
 			// Default order only: the webview re-sorts client-side per the user's chosen sort
@@ -302,7 +342,14 @@ export class PullRequestDashboardPanel extends WebviewBase {
 				hasMore: (this._categoryUnsearched.get(type) ?? []).length > 0,
 			};
 		});
-		await this._postMessage({ command: 'dashboard.update', categories });
+		const queries = vscode.workspace
+			.getConfiguration(SETTINGS_NAMESPACE)
+			.get<PrQueryFilter[]>('queries', []);
+		await this._postMessage({
+			command: 'dashboard.update',
+			categories,
+			queries: Array.isArray(queries) ? queries.filter(q => q && typeof q === 'object' && q.label) : [],
+		});
 	}
 
 	private async postClosedUpdate(): Promise<void> {

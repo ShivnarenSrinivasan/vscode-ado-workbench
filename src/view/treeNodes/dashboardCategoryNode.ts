@@ -7,10 +7,12 @@ import path from 'path';
 import * as vscode from 'vscode';
 import { PRCategoryActionNode, PRCategoryActionType } from './categoryNode';
 import { DashboardPRNode } from './dashboardPRNode';
+import { PrGroupTreeNode, prToQueryCandidate } from './prGroupNode';
 import { TreeNode, TreeNodeParent } from './treeNode';
 import { FolderRepositoryManager } from '../../azdo/folderRepositoryManager';
 import { PRType } from '../../azdo/interface';
 import { RepositoriesManager } from '../../azdo/repositoriesManager';
+import { groupPrCandidates, PrGroupBy } from '../../common/prQuery';
 import { ITelemetry } from '../../common/telemetry';
 import { DashboardEntry, fetchDashboardCategory, getActivityDate } from '../dashboardData';
 
@@ -25,6 +27,7 @@ import { DashboardEntry, fetchDashboardCategory, getActivityDate } from '../dash
 // unsearched remotes, accumulating onto the existing list rather than replacing it.
 export class DashboardCategoryTreeNode extends TreeNode implements vscode.TreeItem {
 	public collapsibleState: vscode.TreeItemCollapsibleState;
+	public iconPath?: vscode.ThemeIcon;
 	public id: string;
 	public fetchNextPage: boolean = false;
 	private _entries: DashboardEntry[] = [];
@@ -35,21 +38,30 @@ export class DashboardCategoryTreeNode extends TreeNode implements vscode.TreeIt
 		private _reposManager: RepositoriesManager,
 		private _telemetry: ITelemetry,
 		private _type: PRType,
+		private _getGroupBy: () => PrGroupBy = () => 'flat',
 	) {
 		super();
 		this.collapsibleState = vscode.TreeItemCollapsibleState.Collapsed;
 		switch (_type) {
+			case PRType.LocalPullRequest:
+				this.label = 'Local Pull Request Branches';
+				this.iconPath = new vscode.ThemeIcon('git-branch', new vscode.ThemeColor('charts.purple'));
+				break;
 			case PRType.NeedsMyReview:
 				this.label = 'Waiting For My Review';
+				this.iconPath = new vscode.ThemeIcon('eye', new vscode.ThemeColor('charts.yellow'));
 				break;
 			case PRType.AssignedToMe:
 				this.label = 'Assigned To Me';
+				this.iconPath = new vscode.ThemeIcon('inbox', new vscode.ThemeColor('charts.blue'));
 				break;
 			case PRType.CreatedByMe:
 				this.label = 'Created By Me';
+				this.iconPath = new vscode.ThemeIcon('person', new vscode.ThemeColor('charts.green'));
 				break;
 			case PRType.AllActive:
 				this.label = 'All Active';
+				this.iconPath = new vscode.ThemeIcon('git-pull-request', new vscode.ThemeColor('charts.foreground'));
 				break;
 			default:
 				break;
@@ -116,10 +128,44 @@ export class DashboardCategoryTreeNode extends TreeNode implements vscode.TreeIt
 		});
 
 		if (sorted.length) {
-			const nodes: TreeNode[] = sorted.map(
-				({ folderManager, pr }) =>
-					new DashboardPRNode(this, folderManager, pr, path.basename(folderManager.repository.rootUri.fsPath)),
-			);
+			const groupBy = this._getGroupBy();
+			const multiRepo = this._reposManager.folderManagers.length > 1;
+			let nodes: TreeNode[];
+			if (groupBy === 'flat') {
+				nodes = sorted.map(
+					({ folderManager, pr }) =>
+						new DashboardPRNode(
+							this,
+							folderManager,
+							pr,
+							path.basename(folderManager.repository.rootUri.fsPath),
+							multiRepo,
+						),
+				);
+			} else {
+				const groups = groupPrCandidates(
+					sorted,
+					({ folderManager, pr }) =>
+						prToQueryCandidate(pr, path.basename(folderManager.repository.rootUri.fsPath)),
+					groupBy,
+				);
+				nodes = groups.map(group => {
+					const prNodes: TreeNode[] = [];
+					const groupNode = new PrGroupTreeNode(this, group.label, prNodes, this.id, groupBy);
+					for (const { folderManager, pr } of group.items) {
+						prNodes.push(
+							new DashboardPRNode(
+								groupNode,
+								folderManager,
+								pr,
+								path.basename(folderManager.repository.rootUri.fsPath),
+								multiRepo && groupBy !== 'repo',
+							),
+						);
+					}
+					return groupNode;
+				});
+			}
 			if (this._unsearchedFolderManagers.size > 0) {
 				nodes.push(new PRCategoryActionNode(this, PRCategoryActionType.TryOtherRemotes, this, 'adoWorkbench.dashboardLoadMore'));
 			}

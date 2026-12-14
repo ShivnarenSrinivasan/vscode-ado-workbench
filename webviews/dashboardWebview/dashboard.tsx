@@ -5,32 +5,79 @@
 
 import { PullRequestStatus } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import * as React from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ClosedState, DashboardCategory, DashboardEntry } from './app';
+import { MultiSelectDropdown, MultiSelectOption } from './multiSelect';
+import {
+	matchesPrQuery,
+	PrQueryCandidate,
+	PrQueryFilter,
+	PrSortBy,
+	PrSortDirection,
+	PrVoteFilter,
+	queryNeedsWorkItems,
+	sortPrCandidates,
+} from '../../src/common/prQuery';
 import { getStatus } from '../components/header';
 import { copyIcon } from '../components/icon';
 import { REVIEW_STATE_ICON, VOTE_STATE_TEXT } from '../components/reviewer';
 import { Timestamp } from '../components/timestamp';
 import { AuthorLink, Avatar } from '../components/user';
 
-type SortField = 'activity' | 'created';
-type SortDirection = 'desc' | 'asc';
 type Tab = 'open' | 'closed';
 
-function entryTimestamp(entry: DashboardEntry, field: SortField): number {
-	const value = field === 'activity' ? entry.activityAt ?? entry.createdAt : entry.createdAt;
-	return value ? new Date(value).getTime() : 0;
+const VOTE_OPTIONS: MultiSelectOption[] = [
+	{ value: 'approved', label: 'Approved' },
+	{ value: 'needsReview', label: 'Needs review' },
+	{ value: 'waiting', label: 'Waiting for author' },
+	{ value: 'rejected', label: 'Rejected' },
+];
+
+const PRIORITY_OPTIONS: MultiSelectOption[] = [
+	{ value: '1', label: 'P1' },
+	{ value: '2', label: 'P2' },
+	{ value: '3', label: 'P3' },
+	{ value: '4', label: 'P4' },
+];
+
+function toCandidate(entry: DashboardEntry): PrQueryCandidate {
+	const createdAtMs = entry.createdAt ? new Date(entry.createdAt).getTime() : 0;
+	const activityAtMs = entry.activityAt ? new Date(entry.activityAt).getTime() : createdAtMs;
+	return {
+		repoLabel: entry.repoLabel,
+		number: entry.number,
+		title: entry.title,
+		authorName: entry.author.name,
+		sourceBranch: entry.sourceBranch,
+		targetBranch: entry.targetBranch,
+		isDraft: entry.isDraft,
+		tags: entry.tags ?? [],
+		reviewerNames: entry.reviewers.map(r => r.name).filter((n): n is string => Boolean(n)),
+		votes: entry.reviewers.map(r => r.vote),
+		blocker: entry.blocker,
+		createdAtMs: Number.isNaN(createdAtMs) ? 0 : createdAtMs,
+		activityAtMs: Number.isNaN(activityAtMs) ? 0 : activityAtMs,
+		workItems: entry.workItems,
+	};
 }
 
-function sortEntries(entries: DashboardEntry[], field: SortField, direction: SortDirection): DashboardEntry[] {
-	const sorted = entries.toSorted((a, b) => entryTimestamp(a, field) - entryTimestamp(b, field));
-	return direction === 'desc' ? sorted.toReversed() : sorted;
+function filterAndSortEntries(
+	entries: DashboardEntry[],
+	filter: PrQueryFilter,
+	field: PrSortBy,
+	direction: PrSortDirection,
+): DashboardEntry[] {
+	const filtered = entries.filter(entry => matchesPrQuery(toCandidate(entry), filter));
+	return sortPrCandidates(filtered, toCandidate, field, direction);
 }
 
 interface DashboardProps {
 	categories: DashboardCategory[];
 	closed: ClosedState | undefined;
+	queries: PrQueryFilter[];
+	workItemsLoading: boolean;
 	onRefresh: () => void;
+	onEnrichWorkItems: () => void;
 	onLoadMore: (type: number) => void;
 	onLoadMoreClosed: () => void;
 	onOpenPullRequest: (key: string) => void;
@@ -40,28 +87,179 @@ interface DashboardProps {
 export function Dashboard({
 	categories,
 	closed,
+	queries,
+	workItemsLoading,
 	onRefresh,
+	onEnrichWorkItems,
 	onLoadMore,
 	onLoadMoreClosed,
 	onOpenPullRequest,
 	onCopyLink,
 }: Readonly<DashboardProps>) {
-	// Defaults to the most recently active PRs first (see getActivityDate in dashboardData.ts); an
-	// explicit "Created date" option is also available, in either direction. The same control
-	// applies to both tabs.
-	const [sortField, setSortField] = useState<SortField>('activity');
-	const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+	const [sortField, setSortField] = useState<PrSortBy>('activity');
+	const [sortDirection, setSortDirection] = useState<PrSortDirection>('desc');
 	const [tab, setTab] = useState<Tab>('open');
+	const [search, setSearch] = useState('');
+	const [repoFilter, setRepoFilter] = useState<string[]>([]);
+	const [authorFilter, setAuthorFilter] = useState<string[]>([]);
+	const [tagFilter, setTagFilter] = useState<string[]>([]);
+	const [voteFilter, setVoteFilter] = useState<string[]>([]);
+	const [draftFilter, setDraftFilter] = useState<'all' | 'ready' | 'draft'>('all');
+	const [wiTypeFilter, setWiTypeFilter] = useState<string[]>([]);
+	const [wiPriorityFilter, setWiPriorityFilter] = useState<string[]>([]);
+	const [wiTagFilter, setWiTagFilter] = useState<string[]>([]);
+	const [activePreset, setActivePreset] = useState<string | undefined>(undefined);
 
-	// Closed PRs load only once the Closed tab is actually visited - not on dashboard open, and not
-	// merely because ClosedSection is mounted (it stays mounted across tab switches; see below).
-	// `closed` resets to undefined on refresh too (see onRefresh in app.tsx), so re-visiting the tab
-	// after a refresh re-fires this the same way a first visit does.
+	// Completed & Abandoned PRs load only once that tab is actually visited.
 	useEffect(() => {
 		if (tab === 'closed' && closed === undefined) {
 			onLoadMoreClosed();
 		}
 	}, [tab, closed, onLoadMoreClosed]);
+
+	const allEntries = useMemo(() => {
+		const list: DashboardEntry[] = [];
+		for (const cat of categories) {
+			list.push(...cat.entries);
+		}
+		if (closed) {
+			list.push(...closed.entries);
+		}
+		return list;
+	}, [categories, closed]);
+
+	const hasWorkItemsLoaded = useMemo(() => allEntries.some(e => e.workItems !== undefined), [allEntries]);
+
+	const facets = useMemo(() => {
+		const repoLabels = new Map<string, string>();
+		const authors = new Set<string>();
+		const tags = new Set<string>();
+		const wiTypes = new Set<string>();
+		const wiTags = new Set<string>();
+		for (const e of allEntries) {
+			if (e.repoLabel) {
+				repoLabels.set(e.repoLabel, e.repoDisplay?.label ?? e.repoLabel);
+			}
+			if (e.author.name) {
+				authors.add(e.author.name);
+			}
+			const entryTags = e.tags ?? [];
+			for (const t of entryTags) {
+				tags.add(t);
+			}
+			const entryWorkItems = e.workItems ?? [];
+			for (const wi of entryWorkItems) {
+				wiTypes.add(wi.type);
+				for (const wt of wi.tags) {
+					wiTags.add(wt);
+				}
+			}
+		}
+		return {
+			repos: [...repoLabels]
+				.map(([value, label]) => ({ value, label }))
+				.toSorted((a, b) => a.label.localeCompare(b.label)),
+			authors: [...authors]
+				.toSorted((a, b) => a.localeCompare(b))
+				.map(a => ({ value: a, label: a })),
+			tags: [...tags]
+				.toSorted((a, b) => a.localeCompare(b))
+				.map(t => ({ value: t, label: t })),
+			wiTypes: [...wiTypes]
+				.toSorted((a, b) => a.localeCompare(b))
+				.map(t => ({ value: t, label: t })),
+			wiTags: [...wiTags]
+				.toSorted((a, b) => a.localeCompare(b))
+				.map(t => ({ value: t, label: t })),
+		};
+	}, [allEntries]);
+
+	const activeFilter: PrQueryFilter = useMemo(() => {
+		let isDraft: boolean | undefined;
+		if (draftFilter === 'draft') {
+			isDraft = true;
+		} else if (draftFilter === 'ready') {
+			isDraft = false;
+		}
+		const priorities = wiPriorityFilter.map(Number).filter(n => Number.isSafeInteger(n) && n > 0);
+		return {
+			search: search || undefined,
+			repos: repoFilter.length > 0 ? repoFilter : undefined,
+			authors: authorFilter.length > 0 ? authorFilter : undefined,
+			tags: tagFilter.length > 0 ? tagFilter : undefined,
+			votes: voteFilter.length > 0 ? (voteFilter as PrVoteFilter[]) : undefined,
+			isDraft,
+			workItemTypes: wiTypeFilter.length > 0 ? wiTypeFilter : undefined,
+			workItemPriorities: priorities.length > 0 ? priorities : undefined,
+			workItemTags: wiTagFilter.length > 0 ? wiTagFilter : undefined,
+		};
+	}, [search, repoFilter, authorFilter, tagFilter, voteFilter, draftFilter, wiTypeFilter, wiPriorityFilter, wiTagFilter]);
+
+	const hasActiveFilters = Boolean(
+		search ||
+			draftFilter !== 'all' ||
+			repoFilter.length > 0 ||
+			authorFilter.length > 0 ||
+			tagFilter.length > 0 ||
+			voteFilter.length > 0 ||
+			wiTypeFilter.length > 0 ||
+			wiPriorityFilter.length > 0 ||
+			wiTagFilter.length > 0,
+	);
+
+	const clearFilters = () => {
+		setSearch('');
+		setRepoFilter([]);
+		setAuthorFilter([]);
+		setTagFilter([]);
+		setVoteFilter([]);
+		setDraftFilter('all');
+		setWiTypeFilter([]);
+		setWiPriorityFilter([]);
+		setWiTagFilter([]);
+		setActivePreset(undefined);
+	};
+
+	const applyPreset = (preset: PrQueryFilter) => {
+		setSearch(preset.search ?? '');
+		setRepoFilter(preset.repos ?? []);
+		setAuthorFilter(preset.authors ?? []);
+		setTagFilter(preset.tags ?? []);
+		if (preset.votes && preset.votes.length > 0) {
+			setVoteFilter(preset.votes.filter(v => v !== 'any'));
+		} else if (preset.vote && preset.vote !== 'any') {
+			setVoteFilter([preset.vote]);
+		} else {
+			setVoteFilter([]);
+		}
+		if (preset.isDraft === true) {
+			setDraftFilter('draft');
+		} else if (preset.isDraft === false) {
+			setDraftFilter('ready');
+		} else {
+			setDraftFilter('all');
+		}
+		setWiTypeFilter(preset.workItemTypes ?? []);
+		setWiPriorityFilter((preset.workItemPriorities ?? []).map(String));
+		setWiTagFilter(preset.workItemTags ?? []);
+		if (preset.sortBy) {
+			setSortField(preset.sortBy);
+		}
+		if (preset.sortDirection) {
+			setSortDirection(preset.sortDirection);
+		}
+		setActivePreset(preset.label);
+		if (!hasWorkItemsLoaded && queryNeedsWorkItems(preset)) {
+			onEnrichWorkItems();
+		}
+	};
+
+	const handleSortFieldChange = (next: PrSortBy) => {
+		setSortField(next);
+		if (next === 'priority' && !hasWorkItemsLoaded) {
+			onEnrichWorkItems();
+		}
+	};
 
 	const total = categories.reduce((sum, category) => sum + category.entries.length, 0);
 	return (
@@ -71,9 +269,11 @@ export function Dashboard({
 				<div className="dashboard-header-actions">
 					<label className="dashboard-sort-label">
 						Sort by
-						<select value={sortField} onChange={e => setSortField(e.target.value as SortField)}>
+						<select value={sortField} onChange={e => handleSortFieldChange(e.target.value as PrSortBy)}>
 							<option value="activity">Recent activity</option>
 							<option value="created">Created date</option>
+							<option value="title">Title</option>
+							<option value="priority">Work item priority</option>
 						</select>
 					</label>
 					<button
@@ -81,12 +281,135 @@ export function Dashboard({
 						onClick={() => setSortDirection(d => (d === 'desc' ? 'asc' : 'desc'))}
 						title="Toggle sort direction"
 					>
-						{sortDirection === 'desc' ? '↓ Newest first' : '↑ Oldest first'}
+						{sortDirection === 'desc' ? '↓ Desc' : '↑ Asc'}
 					</button>
 					<button className="secondary" onClick={onRefresh}>
 						Refresh
 					</button>
 				</div>
+			</div>
+			{queries.length > 0 ? (
+				<div className="dashboard-presets">
+					<span className="dashboard-presets-label">Saved queries:</span>
+					{queries.map((preset, i) => (
+						<button
+							key={preset.label ?? String(i)}
+							className={`dashboard-preset-chip${activePreset === preset.label ? ' active' : ''}`}
+							onClick={() => applyPreset(preset)}
+						>
+							{preset.label}
+						</button>
+					))}
+				</div>
+			) : null}
+			<div className="dashboard-filters">
+				<input
+					type="search"
+					className="dashboard-search"
+					placeholder="Filter by title, #id, repo, author, branch, tag..."
+					value={search}
+					onChange={e => {
+						setSearch(e.target.value);
+						setActivePreset(undefined);
+					}}
+				/>
+				<MultiSelectDropdown
+					label="Repos"
+					options={facets.repos}
+					selected={repoFilter}
+					onChange={next => {
+						setRepoFilter(next);
+						setActivePreset(undefined);
+					}}
+				/>
+				<MultiSelectDropdown
+					label="Authors"
+					options={facets.authors}
+					selected={authorFilter}
+					onChange={next => {
+						setAuthorFilter(next);
+						setActivePreset(undefined);
+					}}
+				/>
+				{facets.tags.length > 0 ? (
+					<MultiSelectDropdown
+						label="PR Tags"
+						options={facets.tags}
+						selected={tagFilter}
+						onChange={next => {
+							setTagFilter(next);
+							setActivePreset(undefined);
+						}}
+					/>
+				) : null}
+				<MultiSelectDropdown
+					label="Votes"
+					options={VOTE_OPTIONS}
+					selected={voteFilter}
+					onChange={next => {
+						setVoteFilter(next);
+						setActivePreset(undefined);
+					}}
+				/>
+				<select
+					aria-label="Filter by draft status"
+					value={draftFilter}
+					onChange={e => {
+						setDraftFilter(e.target.value as 'all' | 'ready' | 'draft');
+						setActivePreset(undefined);
+					}}
+				>
+					<option value="all">Draft + Ready</option>
+					<option value="ready">Ready only</option>
+					<option value="draft">Drafts only</option>
+				</select>
+				{hasWorkItemsLoaded ? (
+					<>
+						<MultiSelectDropdown
+							label="WI Types"
+							options={facets.wiTypes}
+							selected={wiTypeFilter}
+							onChange={next => {
+								setWiTypeFilter(next);
+								setActivePreset(undefined);
+							}}
+						/>
+						<MultiSelectDropdown
+							label="Priority"
+							options={PRIORITY_OPTIONS}
+							selected={wiPriorityFilter}
+							onChange={next => {
+								setWiPriorityFilter(next);
+								setActivePreset(undefined);
+							}}
+						/>
+						{facets.wiTags.length > 0 ? (
+							<MultiSelectDropdown
+								label="WI Tags"
+								options={facets.wiTags}
+								selected={wiTagFilter}
+								onChange={next => {
+									setWiTagFilter(next);
+									setActivePreset(undefined);
+								}}
+							/>
+						) : null}
+					</>
+				) : (
+					<button
+						className="secondary"
+						disabled={workItemsLoading}
+						onClick={onEnrichWorkItems}
+						title="Lazily fetch linked Azure Boards work items (type, priority, tags) for filtering and sorting"
+					>
+						{workItemsLoading ? 'Loading Work Items…' : 'Load Work Items'}
+					</button>
+				)}
+				{hasActiveFilters ? (
+					<button className="link-button" onClick={clearFilters}>
+						Clear filters
+					</button>
+				) : null}
 			</div>
 			<div className="pr-tabs" role="tablist" aria-label="Dashboard views">
 				<button
@@ -95,7 +418,7 @@ export function Dashboard({
 					className={`pr-tab${tab === 'open' ? ' selected' : ''}`}
 					onClick={() => setTab('open')}
 				>
-					Open
+					Active
 				</button>
 				<button
 					role="tab"
@@ -103,7 +426,7 @@ export function Dashboard({
 					className={`pr-tab${tab === 'closed' ? ' selected' : ''}`}
 					onClick={() => setTab('closed')}
 				>
-					Closed
+					Completed &amp; Abandoned
 				</button>
 			</div>
 			{/* Both tabs stay mounted (toggled via .hidden) rather than conditionally rendered, so
@@ -116,6 +439,7 @@ export function Dashboard({
 						<CategorySection
 							key={category.type}
 							category={category}
+							filter={activeFilter}
 							sortField={sortField}
 							sortDirection={sortDirection}
 							onLoadMore={onLoadMore}
@@ -128,6 +452,7 @@ export function Dashboard({
 			<div className={tab === 'closed' ? '' : 'hidden'}>
 				<ClosedSection
 					closed={closed}
+					filter={activeFilter}
 					sortField={sortField}
 					sortDirection={sortDirection}
 					onLoadMoreClosed={onLoadMoreClosed}
@@ -141,6 +466,7 @@ export function Dashboard({
 
 function CategorySection({
 	category,
+	filter,
 	sortField,
 	sortDirection,
 	onLoadMore,
@@ -148,24 +474,88 @@ function CategorySection({
 	onCopyLink,
 }: Readonly<{
 	category: DashboardCategory;
-	sortField: SortField;
-	sortDirection: SortDirection;
+	filter: PrQueryFilter;
+	sortField: PrSortBy;
+	sortDirection: PrSortDirection;
 	onLoadMore: (type: number) => void;
 	onOpenPullRequest: (key: string) => void;
 	onCopyLink: (key: string) => void;
 }>) {
+	const [page, setPage] = useState(1);
+	const [pageSize, setPageSize] = useState(25);
+
+	const entries = useMemo(
+		() => filterAndSortEntries(category.entries, filter, sortField, sortDirection),
+		[category.entries, filter, sortField, sortDirection],
+	);
+
+	const totalPages = pageSize === 0 ? 1 : Math.max(1, Math.ceil(entries.length / pageSize));
+	const safePage = Math.min(page, totalPages);
+
+	useEffect(() => {
+		setPage(1);
+	}, [filter, sortField, sortDirection, pageSize]);
+
 	if (category.entries.length === 0 && !category.hasMore) {
 		return null;
 	}
-	const entries = sortEntries(category.entries, sortField, sortDirection);
+	if (entries.length === 0 && !category.hasMore) {
+		return null;
+	}
+
+	const pagedEntries =
+		pageSize === 0 ? entries : entries.slice((safePage - 1) * pageSize, safePage * pageSize);
+
 	return (
 		<section className="dashboard-category">
-			<h2 className="dashboard-category-title">
-				{category.label}
-				<span className="dashboard-count">{category.entries.length}</span>
-			</h2>
+			<div className="dashboard-category-header">
+				<h2 className="dashboard-category-title">
+					{category.label}
+					<span className="dashboard-count">{entries.length}</span>
+				</h2>
+				{entries.length > 15 ? (
+					<div className="dashboard-pagination">
+						<label className="dashboard-page-size">
+							Per page
+							<select
+								aria-label={`${category.label} items per page`}
+								value={pageSize}
+								onChange={e => setPageSize(Number(e.target.value))}
+							>
+								<option value={15}>15</option>
+								<option value={25}>25</option>
+								<option value={50}>50</option>
+								<option value={0}>All</option>
+							</select>
+						</label>
+						{totalPages > 1 ? (
+							<>
+								<button
+									type="button"
+									className="secondary dashboard-page-btn"
+									disabled={safePage <= 1}
+									onClick={() => setPage(p => Math.max(1, p - 1))}
+								>
+									← Prev
+								</button>
+								<span className="dashboard-page-info">
+									Page {safePage} / {totalPages}
+								</span>
+								<button
+									type="button"
+									className="secondary dashboard-page-btn"
+									disabled={safePage >= totalPages}
+									onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+								>
+									Next →
+								</button>
+							</>
+						) : null}
+					</div>
+				) : null}
+			</div>
 			<div className="dashboard-rows">
-				{entries.map(entry => (
+				{pagedEntries.map(entry => (
 					<PullRequestRow
 						key={entry.key}
 						entry={entry}
@@ -184,14 +574,9 @@ function CategorySection({
 	);
 }
 
-// Infinite-scroll list of closed (completed/abandoned) PRs: a sentinel element at the bottom of the
-// list triggers the next page as it scrolls into view, backed by the real skip/top pagination in
-// prDashboardPanel.ts (unlike the Open tab's categories, a repo's closed history can be large enough
-// that fetching it all up front isn't reasonable). Page 1 is requested by the Dashboard component's
-// tab-switch effect, not by this component mounting - it stays mounted across tab switches (see the
-// .hidden toggle in Dashboard) so a plain mount can't be used as the "tab opened" signal.
 function ClosedSection({
 	closed,
+	filter,
 	sortField,
 	sortDirection,
 	onLoadMoreClosed,
@@ -199,8 +584,9 @@ function ClosedSection({
 	onCopyLink,
 }: Readonly<{
 	closed: ClosedState | undefined;
-	sortField: SortField;
-	sortDirection: SortDirection;
+	filter: PrQueryFilter;
+	sortField: PrSortBy;
+	sortDirection: PrSortDirection;
 	onLoadMoreClosed: () => void;
 	onOpenPullRequest: (key: string) => void;
 	onCopyLink: (key: string) => void;
@@ -208,8 +594,6 @@ function ClosedSection({
 	const sentinelRef = useRef<HTMLDivElement>(null);
 	const hasMore = closed?.hasMore ?? false;
 
-	// Only arms once page 1 has landed (closed !== undefined); a hidden (display:none) sentinel never
-	// reports as intersecting, so this also never fires while the Closed tab isn't the visible one.
 	useEffect(() => {
 		if (!hasMore) {
 			return;
@@ -239,12 +623,12 @@ function ClosedSection({
 		);
 	}
 
-	const entries = sortEntries(closed.entries, sortField, sortDirection);
+	const entries = filterAndSortEntries(closed.entries, filter, sortField, sortDirection);
 	let sentinelText: string | null = null;
 	if (hasMore) {
 		sentinelText = 'Loading more…';
 	} else if (entries.length > 0) {
-		sentinelText = 'No more closed pull requests.';
+		sentinelText = 'No more completed or abandoned pull requests.';
 	}
 	return (
 		<section className="dashboard-category">
@@ -259,7 +643,9 @@ function ClosedSection({
 					/>
 				))}
 			</div>
-			{!hasMore && entries.length === 0 ? <div className="dashboard-empty">No closed pull requests found.</div> : null}
+			{!hasMore && entries.length === 0 ? (
+				<div className="dashboard-empty">No completed or abandoned pull requests found.</div>
+			) : null}
 			<div ref={sentinelRef} className="dashboard-scroll-sentinel">
 				{sentinelText}
 			</div>
@@ -274,7 +660,7 @@ function PullRequestRow({
 	onCopyLink,
 }: Readonly<{
 	entry: DashboardEntry;
-	sortField: SortField;
+	sortField: PrSortBy;
 	onOpenPullRequest: (key: string) => void;
 	onCopyLink: (key: string) => void;
 }>) {
@@ -302,7 +688,16 @@ function PullRequestRow({
 			<Avatar url={entry.author.url ?? ''} avatarUrl={entry.author.avatarUrl ?? ''} />
 			<div className="dashboard-row-main">
 				<div className="dashboard-row-title">
-					<span className="repo-chip">{entry.repoLabel}</span>
+					<span
+						className="repo-chip"
+						style={
+							entry.repoDisplay?.color
+								? { backgroundColor: entry.repoDisplay.color, color: '#ffffff', borderColor: 'transparent' }
+								: undefined
+						}
+					>
+						{entry.repoDisplay?.label ?? entry.repoLabel}
+					</span>
 					<span className="pr-title">
 						#{entry.number}: {entry.isDraft ? '[DRAFT] ' : ''}
 						{entry.title}
@@ -323,6 +718,17 @@ function PullRequestRow({
 					) : null}
 					{entry.autoComplete ? <span className="auto-complete-badge">auto-complete</span> : null}
 					{entry.blocker ? <span className="blocker-badge">{entry.blocker}</span> : null}
+					{(entry.tags ?? []).map(tag => (
+						<span key={tag} className="dashboard-tag-chip">
+							{tag}
+						</span>
+					))}
+					{(entry.workItems ?? []).map(wi => (
+						<span key={wi.id} className="dashboard-wi-chip" title={wi.title}>
+							{wi.type} #{wi.id}
+							{wi.priority === undefined ? '' : ` P${wi.priority}`}
+						</span>
+					))}
 				</div>
 			</div>
 			{entry.reviewers.length > 0 ? (

@@ -30,7 +30,6 @@ import { MockRepository } from './gitProviders/mockRepository';
 import { FileTypeDecorationProvider } from './view/fileTypeDecorationProvider';
 import { getInMemPRContentProvider } from './view/inMemPRContentProvider';
 import { PullRequestChangesTreeDataProvider } from './view/prChangesTreeDataProvider';
-import { PullRequestDashboardTreeDataProvider } from './view/prDashboardTreeDataProvider';
 import { PullRequestsTreeDataProvider } from './view/prsTreeDataProvider';
 import { ReviewManager } from './view/reviewManager';
 import { ReviewsManager } from './view/reviewsManager';
@@ -82,7 +81,6 @@ async function init(
 	credentialStore: CredentialStore,
 	repositories: Repository[],
 	tree: PullRequestsTreeDataProvider,
-	dashboardTree: PullRequestDashboardTreeDataProvider,
 	liveshareApiPromise: Promise<LiveShare | undefined>,
 	telemetry: TelemetryReporter,
 ): Promise<void> {
@@ -165,7 +163,6 @@ async function init(
 	const reviewsManager = new ReviewsManager(context, reposManager, reviewManagers, tree, changesTree, telemetry, git);
 	context.subscriptions.push(reviewsManager);
 	tree.initialize(reposManager);
-	dashboardTree.initialize(reposManager);
 	registerCommands(context, reposManager, reviewManagers, workItem, userManager, telemetry, credentialStore, tree);
 	// Subscribed only now: refreshCredentials needs reposManager and reviewManagers to exist.
 	context.subscriptions.push(credentialStore.onDidFindSession(refreshCredentials));
@@ -413,11 +410,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<GitApi
 
 	Logger.appendLine('Looking for git repository');
 
-	const prTree = new PullRequestsTreeDataProvider(telemetry);
+	const prTree = new PullRequestsTreeDataProvider(telemetry, context.workspaceState);
 	context.subscriptions.push(prTree);
-
-	const dashboardTree = new PullRequestDashboardTreeDataProvider(telemetry);
-	context.subscriptions.push(dashboardTree);
 
 	context.subscriptions.push(
 		vscode.workspace.registerTextDocumentContentProvider(URI_SCHEME_PR, getInMemPRContentProvider()),
@@ -430,13 +424,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<GitApi
 			credentialStore,
 			apiImpl.repositories,
 			prTree,
-			dashboardTree,
 			liveshareApiPromise,
 			telemetry,
 		);
 	} else {
 		onceEvent(apiImpl.onDidOpenRepository)(r =>
-			init(context, apiImpl, credentialStore, [r], prTree, dashboardTree, liveshareApiPromise, telemetry),
+			init(context, apiImpl, credentialStore, [r], prTree, liveshareApiPromise, telemetry),
 		);
 	}
 

@@ -75,7 +75,7 @@ export class PRCategoryActionNode extends TreeNode implements vscode.TreeItem {
 				};
 				break;
 			case PRCategoryActionType.NoRemotes:
-				this.label = 'No GitHub repositories found.';
+				this.label = 'No Azure DevOps repositories found.';
 				break;
 			case PRCategoryActionType.NoGitRepositories:
 				this.label = 'No git repositories found.';

@@ -44,6 +44,199 @@
 	padding: 2px var(--azdo-space-1);
 }
 
+.dashboard-presets {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--azdo-space-2);
+	margin-bottom: var(--azdo-space-3);
+}
+
+.dashboard-presets-label {
+	font-size: 12px;
+	color: var(--azdo-muted);
+}
+
+.dashboard-preset-chip {
+	background: var(--azdo-surface);
+	color: var(--vscode-foreground);
+	border: 1px solid var(--azdo-border-subtle);
+	border-radius: 999px;
+	padding: 2px 10px;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.dashboard-preset-chip.active,
+.dashboard-preset-chip:hover {
+	border-color: var(--vscode-focusBorder);
+	background: var(--vscode-list-hoverBackground);
+}
+
+.dashboard-filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--azdo-space-2);
+	margin-bottom: var(--azdo-space-4);
+}
+
+.dashboard-search {
+	flex: 1 1 220px;
+	min-width: 180px;
+	background: var(--vscode-input-background);
+	color: var(--vscode-input-foreground);
+	border: 1px solid var(--vscode-input-border, var(--azdo-border));
+	border-radius: var(--azdo-radius-md);
+	padding: 4px var(--azdo-space-2);
+	font-size: 12px;
+}
+
+.dashboard-filters select {
+	background: var(--vscode-dropdown-background);
+	color: var(--vscode-dropdown-foreground);
+	border: 1px solid var(--vscode-dropdown-border, var(--azdo-border));
+	border-radius: var(--azdo-radius-md);
+	padding: 4px var(--azdo-space-2);
+	font-size: 12px;
+}
+
+.dashboard-tag-chip,
+.dashboard-wi-chip {
+	font-size: 11px;
+	padding: 1px 6px;
+	border-radius: var(--azdo-radius-sm, 3px);
+	background: var(--vscode-badge-background);
+	color: var(--vscode-badge-foreground);
+}
+
+.dashboard-wi-chip {
+	opacity: 0.9;
+}
+
+.multiselect {
+	position: relative;
+	display: inline-block;
+}
+
+.multiselect-trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	background: var(--vscode-dropdown-background);
+	color: var(--vscode-dropdown-foreground);
+	border: 1px solid var(--vscode-dropdown-border, var(--azdo-border));
+	border-radius: var(--azdo-radius-md);
+	padding: 4px var(--azdo-space-2);
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.multiselect-trigger.has-selection {
+	border-color: var(--vscode-focusBorder);
+}
+
+.multiselect-caret {
+	opacity: 0.7;
+	font-size: 10px;
+}
+
+.multiselect-menu {
+	position: absolute;
+	top: calc(100% + 4px);
+	left: 0;
+	z-index: 50;
+	min-width: 180px;
+	max-height: 240px;
+	overflow-y: auto;
+	background: var(--vscode-dropdown-background);
+	color: var(--vscode-dropdown-foreground);
+	border: 1px solid var(--vscode-dropdown-border, var(--azdo-border));
+	border-radius: var(--azdo-radius-md);
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+	padding: 4px;
+}
+
+.multiselect-clear {
+	display: block;
+	width: 100%;
+	text-align: left;
+	background: transparent;
+	border: none;
+	border-bottom: 1px solid var(--azdo-border-subtle);
+	color: var(--vscode-textLink-foreground);
+	font-size: 11px;
+	padding: 4px 6px;
+	margin-bottom: 4px;
+	cursor: pointer;
+}
+
+.multiselect-option {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 6px;
+	border-radius: var(--azdo-radius-sm, 3px);
+	font-size: 12px;
+	cursor: pointer;
+	user-select: none;
+}
+
+.multiselect-option:hover {
+	background: var(--vscode-list-hoverBackground);
+}
+
+.multiselect-empty {
+	font-size: 12px;
+	color: var(--azdo-muted);
+	padding: 6px;
+}
+
+.dashboard-category-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--azdo-space-2);
+	margin-bottom: var(--azdo-space-2);
+}
+
+.dashboard-category-header .dashboard-category-title {
+	margin-bottom: 0;
+}
+
+.dashboard-pagination {
+	display: flex;
+	align-items: center;
+	gap: var(--azdo-space-2);
+	font-size: 12px;
+	color: var(--azdo-muted);
+}
+
+.dashboard-page-size {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.dashboard-page-size select {
+	background: var(--vscode-dropdown-background);
+	color: var(--vscode-dropdown-foreground);
+	border: 1px solid var(--vscode-dropdown-border, var(--azdo-border));
+	border-radius: var(--azdo-radius-md);
+	padding: 2px 4px;
+	font-size: 12px;
+}
+
+.dashboard-page-btn {
+	padding: 2px 8px;
+	font-size: 12px;
+}
+
+.dashboard-page-info {
+	font-variant-numeric: tabular-nums;
+}
+
 .pr-tabs {
 	display: flex;
 	gap: var(--azdo-space-1);

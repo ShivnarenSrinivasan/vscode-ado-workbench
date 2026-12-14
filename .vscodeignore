@@ -24,6 +24,7 @@ tslint.json
 yarn.lock
 **/*.map
 **/*.svg
+!resources/icons/azdo-activitybar.svg
 **/*.ts
 *.vsix
 

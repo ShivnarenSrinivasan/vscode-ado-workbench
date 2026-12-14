@@ -1,3 +1,4 @@
+import * as zlib from 'zlib';
 import { WebApi } from 'azure-devops-node-api';
 import * as vscode from 'vscode';
 import Logger from '../common/logger';
@@ -14,6 +15,7 @@ const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 // Module singleton kept in an object so functions mutate a property, not a top-level binding.
 const state: { connection: WebApi | undefined } = { connection: undefined };
 const cache = new Map<string, string>();
+const rejectedUrls = new Set<string>();
 const pending = new Map<string, Promise<string | undefined>>();
 const imageCache = new Map<string, string>();
 const imagePending = new Map<string, Promise<string | undefined>>();
@@ -21,14 +23,237 @@ const imagePending = new Map<string, Promise<string | undefined>>();
 export function initAvatarCache(conn: WebApi): void {
 	state.connection = conn;
 	cache.clear();
+	rejectedUrls.clear();
 	pending.clear();
 	imageCache.clear();
 	imagePending.clear();
 }
 
+const AVATAR_PALETTE = [
+	'#2563eb',
+	'#059669',
+	'#7c3aed',
+	'#d97706',
+	'#dc2626',
+	'#0891b2',
+	'#4f46e5',
+	'#be185d',
+];
+
+export function extractInitials(name: string | undefined): string {
+	const cleaned = (name ?? '').trim();
+	if (!cleaned) {
+		return '?';
+	}
+	const base = cleaned.includes('@') ? cleaned.split('@', 1)[0] : cleaned;
+	const parts = base.split(/[\s._-]+/).filter(Boolean);
+	if (parts.length === 0) {
+		return '?';
+	}
+	if (parts.length === 1) {
+		return parts[0].slice(0, 2).toUpperCase();
+	}
+	return `${parts[0][0]}${parts.at(-1)![0]}`.toUpperCase();
+}
+
+function hashString(input: string): number {
+	let hash = 0;
+	for (const ch of input) {
+		hash = (hash * 31 + ch.codePointAt(0)!) % 0x7f_ff_ff_ff;
+	}
+	return Math.abs(hash);
+}
+
+const initialsCache = new Map<string, string>();
+
+/**
+ * Generates a crisp circular SVG `data:` URI showing the user's initials on a deterministic
+ * background color, used whenever a user has no custom Azure DevOps photo.
+ */
+export function generateInitialsAvatarDataUri(name: string | undefined): string {
+	const key = (name ?? '').trim().toLowerCase() || '?';
+	const hit = initialsCache.get(key);
+	if (hit) {
+		return hit;
+	}
+	const initials = extractInitials(name);
+	const bg = AVATAR_PALETTE[hashString(key) % AVATAR_PALETTE.length];
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="${bg}"/><text x="16" y="16" dy="0.35em" text-anchor="middle" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="13" font-weight="600">${initials}</text></svg>`;
+	const dataUri = `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`;
+	initialsCache.set(key, dataUri);
+	return dataUri;
+}
+
+function paethPredictor(a: number, b: number, c: number): number {
+	const p = a + b - c;
+	const pa = Math.abs(p - a);
+	const pb = Math.abs(p - b);
+	const pc = Math.abs(p - c);
+	if (pa <= pb && pa <= pc) {
+		return a;
+	}
+	return pb <= pc ? b : c;
+}
+
+function reconstructByte(filter: number, x: number, a: number, b: number, c: number): number {
+	switch (filter) {
+		case 1:
+			return (x + a) & 0xff;
+		case 2:
+			return (x + b) & 0xff;
+		case 3:
+			return (x + ((a + b) >> 1)) & 0xff;
+		case 4:
+			return (x + paethPredictor(a, b, c)) & 0xff;
+		default:
+			return x;
+	}
+}
+
+function unfilterScanline(
+	filter: number,
+	raw: Uint8Array,
+	rawOffset: number,
+	out: Uint8Array,
+	prev: Uint8Array | undefined,
+	stride: number,
+	bpp: number,
+): void {
+	for (let i = 0; i < stride; i++) {
+		const a = i >= bpp ? out[i - bpp] : 0;
+		const b = prev ? prev[i] : 0;
+		const c = prev && i >= bpp ? prev[i - bpp] : 0;
+		out[i] = reconstructByte(filter, raw[rawOffset + i], a, b, c);
+	}
+}
+
+function isPaletteGrayscale(plte: Buffer): boolean {
+	for (let i = 0; i + 2 < plte.length; i += 3) {
+		const r = plte[i];
+		const g = plte[i + 1];
+		const b = plte[i + 2];
+		if (Math.abs(r - g) > 4 || Math.abs(g - b) > 4) {
+			return false;
+		}
+	}
+	return plte.length >= 3;
+}
+
+function inspectScanline(row: Uint8Array, width: number, bpp: number): { opaque: number; flat: number } | undefined {
+	let opaque = 0;
+	let flat = 0;
+	for (let x = 0; x < width; x++) {
+		const off = x * bpp;
+		const alpha = bpp === 4 ? row[off + 3] : 255;
+		if (alpha >= 16) {
+			opaque++;
+			const r = row[off];
+			const g = row[off + 1];
+			const b = row[off + 2];
+			if (Math.abs(r - g) > 4 || Math.abs(g - b) > 4) {
+				return undefined;
+			}
+			if (r >= 230 || (r >= 95 && r <= 205)) {
+				flat++;
+			}
+		}
+	}
+	return { opaque, flat };
+}
+
+function isRgbaSilhouette(idat: Buffer, width: number, height: number, bpp: number): boolean {
+	try {
+		const inflated = zlib.inflateSync(idat);
+		const stride = width * bpp;
+		if (inflated.length < height * (stride + 1)) {
+			return false;
+		}
+		let prev: Uint8Array | undefined;
+		let opaquePixels = 0;
+		let flatLightOrGray = 0;
+
+		for (let y = 0; y < height; y++) {
+			const rowStart = y * (stride + 1);
+			const row = new Uint8Array(stride);
+			unfilterScanline(inflated[rowStart], inflated, rowStart + 1, row, prev, stride, bpp);
+			prev = row;
+
+			const stats = inspectScanline(row, width, bpp);
+			if (!stats) {
+				return false;
+			}
+			opaquePixels += stats.opaque;
+			flatLightOrGray += stats.flat;
+		}
+
+		return opaquePixels > 0 && flatLightOrGray / opaquePixels >= 0.85;
+	} catch {
+		return false;
+	}
+}
+
+function extractPngChunks(buf: Buffer): { plteChunk?: Buffer; idatChunks: Buffer[] } {
+	const idatChunks: Buffer[] = [];
+	let plteChunk: Buffer | undefined;
+	let pos = 8;
+	while (pos + 12 <= buf.length) {
+		const length = buf.readUInt32BE(pos);
+		const type = buf.toString('ascii', pos + 4, pos + 8);
+		const dataStart = pos + 8;
+		const dataEnd = dataStart + length;
+		if (dataEnd > buf.length) {
+			break;
+		}
+		if (type === 'IEND') {
+			return { plteChunk, idatChunks };
+		}
+		if (type === 'PLTE') {
+			plteChunk = buf.subarray(dataStart, dataEnd);
+		} else if (type === 'IDAT') {
+			idatChunks.push(buf.subarray(dataStart, dataEnd));
+		}
+		pos = dataEnd + 4;
+	}
+	return { plteChunk, idatChunks };
+}
+
+// Detects Azure DevOps's default gray person silhouette regardless of PNG encoding (grayscale,
+// indexed palette, RGB, or RGBA) so we fall back to colored initials SVGs instead.
+export function isLikelyDefaultSilhouettePng(buf: Buffer): boolean {
+	if (buf.length < 26) {
+		return true;
+	}
+	const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+	if (!isPng) {
+		return false;
+	}
+	const width = buf.readUInt32BE(16);
+	const height = buf.readUInt32BE(20);
+	const bitDepth = buf[24];
+	const colorType = buf[25];
+	if (colorType === 0 || colorType === 4) {
+		return true;
+	}
+	if (bitDepth !== 8 || width === 0 || height === 0 || width > 256 || height > 256) {
+		return false;
+	}
+
+	const { plteChunk, idatChunks } = extractPngChunks(buf);
+	if (colorType === 3 && plteChunk) {
+		return isPaletteGrayscale(plteChunk);
+	}
+	if ((colorType === 2 || colorType === 6) && idatChunks.length > 0) {
+		return isRgbaSilhouette(Buffer.concat(idatChunks), width, height, colorType === 6 ? 4 : 3);
+	}
+	return false;
+}
+
 export function getCachedAvatar(url: string | undefined): string | undefined {
 	if (!url || url.startsWith('data:')) {
 		return url;
+	}
+	if (rejectedUrls.has(url)) {
+		return undefined;
 	}
 	const hit = cache.get(url);
 	if (!hit) {
@@ -38,7 +263,7 @@ export function getCachedAvatar(url: string | undefined): string | undefined {
 }
 
 export async function fetchAvatarAsDataUri(url: string | undefined): Promise<string | undefined> {
-	if (!url) {
+	if (!url || rejectedUrls.has(url)) {
 		return undefined;
 	}
 	if (url.startsWith('data:')) {
@@ -64,8 +289,13 @@ export async function fetchAvatarAsDataUri(url: string | undefined): Promise<str
 				for await (const chunk of res.message) {
 					chunks.push(chunk as Buffer);
 				}
+				const buf = Buffer.concat(chunks);
+				if (buf.length === 0 || isLikelyDefaultSilhouettePng(buf)) {
+					rejectedUrls.add(url);
+					return;
+				}
 				const contentType = (res.message.headers['content-type'] as string | undefined) ?? 'image/png';
-				const dataUri = `data:${contentType};base64,${Buffer.concat(chunks).toString('base64')}`;
+				const dataUri = `data:${contentType};base64,${buf.toString('base64')}`;
 				cache.set(url, dataUri);
 				return dataUri;
 			} catch (e) {
@@ -190,6 +420,15 @@ export async function resolveAvatarsDeep(value: any, depth: number = 12, seen?: 
 					fetchAvatarAsDataUri(v).then(dataUri => {
 						if (dataUri) {
 							value[key] = dataUri;
+						} else {
+							const fallbackName =
+								(typeof value.name === 'string' && value.name) ||
+								(typeof value.displayName === 'string' && value.displayName) ||
+								(typeof value.uniqueName === 'string' && value.uniqueName) ||
+								undefined;
+							if (fallbackName) {
+								value[key] = generateInitialsAvatarDataUri(fallbackName);
+							}
 						}
 					}),
 				);

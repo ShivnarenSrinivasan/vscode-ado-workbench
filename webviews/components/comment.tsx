@@ -514,7 +514,7 @@ export function AddComment({ pendingCommentText, hasWritePermission, isIssue, is
 				    disabled. The comment box itself stays - ADO allows commenting on completed PRs. */}
 				{hasWritePermission && !isIssue && isActive ? (
 					<button id="close" className="secondary" disabled={isBusy} onClick={onClick} data-command="close">
-						Close Pull Request
+						Abandon Pull Request
 					</button>
 				) : null}
 				<input

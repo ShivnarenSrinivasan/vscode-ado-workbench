@@ -7,11 +7,13 @@ import * as React from 'react';
 import { useEffect, useState } from 'react';
 import { render } from 'react-dom';
 import { Dashboard } from './dashboard';
+import { LinkedWorkItemSummary, PrQueryFilter } from '../../src/common/prQuery';
 import { getMessageHandler, MessageHandler } from '../common/message';
 
 export interface DashboardEntry {
 	key: string;
 	repoLabel: string;
+	repoDisplay?: { label: string; color?: string };
 	number: number;
 	title: string;
 	url: string;
@@ -24,6 +26,8 @@ export interface DashboardEntry {
 	state?: number;
 	blocker?: 'conflicts' | 'blocked by policy';
 	autoComplete: boolean;
+	tags: string[];
+	workItems?: LinkedWorkItemSummary[];
 	reviewers: { name?: string; url?: string; avatarUrl?: string; vote: number }[];
 }
 
@@ -45,6 +49,8 @@ export function main() {
 
 function Root() {
 	const [categories, setCategories] = useState<DashboardCategory[] | undefined>(undefined);
+	const [queries, setQueries] = useState<PrQueryFilter[]>([]);
+	const [workItemsLoading, setWorkItemsLoading] = useState(false);
 	// undefined = never requested yet. The Closed tab only starts fetching once the user actually
 	// clicks it (see the tab-switch effect in dashboard.tsx) - opening the dashboard, or hitting
 	// Refresh, must not by itself trigger a closed-PR fetch.
@@ -53,6 +59,9 @@ function Root() {
 		getMessageHandler(message => {
 			if (message?.command === 'dashboard.update') {
 				setCategories(message.categories);
+				if (Array.isArray(message.queries)) {
+					setQueries(message.queries);
+				}
 			} else if (message?.command === 'dashboard.closedUpdate') {
 				setClosed({ entries: message.entries, hasMore: message.hasMore });
 			}
@@ -71,12 +80,25 @@ function Root() {
 		<Dashboard
 			categories={categories}
 			closed={closed}
+			queries={queries}
+			workItemsLoading={workItemsLoading}
 			onRefresh={() => {
 				// The host resets its own closed-PR cursors on refresh (see refreshAll in
 				// prDashboardPanel.ts) but does not re-fetch them; reset local state to match so a
 				// still-open Closed tab re-requests page 1 instead of appending onto now-stale entries.
 				setClosed(undefined);
 				handler.postMessage({ command: 'dashboard.refresh' });
+			}}
+			onEnrichWorkItems={async () => {
+				if (workItemsLoading) {
+					return;
+				}
+				setWorkItemsLoading(true);
+				try {
+					await handler.postMessage({ command: 'dashboard.enrichWorkItems' });
+				} finally {
+					setWorkItemsLoading(false);
+				}
 			}}
 			onLoadMore={(type: number) => handler.postMessage({ command: 'dashboard.loadMore', args: { type } })}
 			onLoadMoreClosed={() => handler.postMessage({ command: 'dashboard.loadMoreClosed' })}

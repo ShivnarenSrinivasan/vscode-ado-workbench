@@ -11,7 +11,7 @@
 		"url": "https://github.com/ShivnarenSrinivasan/vscode-ado-workbench/issues"
 	},
 	"enableProposedApi": false,
-	"version": "0.1.2",
+	"version": "0.1.3",
 	"packageManager": "pnpm@10.3.0",
 	"pnpm": {
 		"onlyBuiltDependencies": [
@@ -126,6 +126,164 @@
 						"type": "boolean",
 						"default": true,
 						"description": "Show rich Markdown hover cards (description excerpt, review status, and tags) when hovering pull request rows in the sidebar trees."
+					},
+					"adoWorkbench.defaultGroupBy": {
+						"type": "string",
+						"enum": [
+							"flat",
+							"repo",
+							"author",
+							"status"
+						],
+						"enumDescriptions": [
+							"Flat list (no extra grouping)",
+							"Group by repository",
+							"Group by author",
+							"Group by vote / merge status"
+						],
+						"default": "flat",
+						"description": "Default grouping mode for pull requests in the Pull Requests sidebar tree."
+					},
+					"adoWorkbench.repositories": {
+						"type": "object",
+						"default": {},
+						"description": "Optional per-repository display overrides (short badge label, Codicon name, and hex badge color) keyed by local folder name or Azure DevOps repository name.",
+						"additionalProperties": {
+							"type": "object",
+							"properties": {
+								"label": {
+									"type": "string",
+									"description": "Short display label / badge text (e.g. 'BE', 'FE', 'Docs')."
+								},
+								"icon": {
+									"type": "string",
+									"description": "VS Code Codicon name without $() (e.g. 'server', 'browser', 'book', 'database')."
+								},
+								"color": {
+									"type": "string",
+									"description": "CSS color (e.g. '#3b82f6') used for the repository badge in the Dashboard webview."
+								}
+							}
+						}
+					},
+					"adoWorkbench.queries": {
+						"type": "array",
+						"default": [],
+						"description": "Custom pull request queries rendered as extra categories in the Dashboard sidebar and as quick filter presets in the Dashboard webview.",
+						"items": {
+							"type": "object",
+							"required": [
+								"label"
+							],
+							"properties": {
+								"label": {
+									"type": "string",
+									"description": "Display name of the custom category / preset."
+								},
+								"search": {
+									"type": "string",
+									"description": "Substring matched against PR title, #id, repo, author, branch, or tags."
+								},
+								"repos": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"description": "Include PRs from any of these repository folder names."
+								},
+								"authors": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"description": "Include PRs authored by any of these display names or logins."
+								},
+								"tags": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"description": "Include PRs carrying any of these Azure DevOps PR labels/tags."
+								},
+								"reviewers": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"description": "Include PRs where any of these reviewers are assigned."
+								},
+								"vote": {
+									"type": "string",
+									"enum": [
+										"any",
+										"approved",
+										"waiting",
+										"rejected",
+										"needsReview"
+									],
+									"description": "Filter by aggregate reviewer vote status."
+								},
+								"isDraft": {
+									"type": "boolean",
+									"description": "Filter to only draft (true) or ready-for-review (false) PRs."
+								},
+								"targetBranch": {
+									"type": "string",
+									"description": "Include PRs targeting this branch name (e.g. main, develop)."
+								},
+								"workItemTypes": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"description": "Include PRs linked to any of these Azure Boards work item types (e.g. Bug, User Story, Task). Triggers lazy work-item enrichment."
+								},
+								"workItemPriorities": {
+									"type": "array",
+									"items": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 4
+									},
+									"description": "Include PRs linked to work items with any of these priorities (1–4). Triggers lazy work-item enrichment."
+								},
+								"workItemTags": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"description": "Include PRs linked to work items carrying any of these tags. Triggers lazy work-item enrichment."
+								},
+								"sortBy": {
+									"type": "string",
+									"enum": [
+										"activity",
+										"created",
+										"title",
+										"priority"
+									],
+									"description": "Sort order for matching PRs."
+								},
+								"sortDirection": {
+									"type": "string",
+									"enum": [
+										"desc",
+										"asc"
+									],
+									"description": "Sort direction."
+								},
+								"groupBy": {
+									"type": "string",
+									"enum": [
+										"flat",
+										"repo",
+										"author",
+										"status"
+									],
+									"description": "Override sidebar grouping for this custom query."
+								}
+							}
+						}
 					},
 					"adoWorkbench.diffBase": {
 						"type": "string",
@@ -242,7 +400,7 @@
 				{
 					"id": "azdo-pull-requests",
 					"title": "Azure DevOps Workbench",
-					"icon": "resources/icons/pull-request.png"
+					"icon": "resources/icons/azdo-activitybar.svg"
 				}
 			]
 		},
@@ -260,12 +418,6 @@
 					"when": "azdo:inReviewMode",
 					"icon": "resources/icons/pull-request.png",
 					"visibility": "visible"
-				},
-				{
-					"id": "azdoprDashboard:azdo",
-					"name": "Dashboard",
-					"when": "ReposManagerStateContext != NeedsAuthentication && !azdo:focusedReview",
-					"icon": "resources/icons/pull-request.png"
 				},
 				{
 					"id": "azdopr:azdo",
@@ -479,6 +631,24 @@
 				"command": "adoWorkbench.refreshDashboard",
 				"title": "Refresh Dashboard",
 				"icon": "$(refresh)",
+				"category": "Azure DevOps Workbench"
+			},
+			{
+				"command": "adoWorkbench.selectGroupBy",
+				"title": "Group Pull Requests By...",
+				"icon": "$(list-tree)",
+				"category": "Azure DevOps Workbench"
+			},
+			{
+				"command": "adoWorkbench.selectFilter",
+				"title": "Filter Pull Requests...",
+				"icon": "$(filter)",
+				"category": "Azure DevOps Workbench"
+			},
+			{
+				"command": "adoWorkbench.selectSortBy",
+				"title": "Sort Pull Requests By...",
+				"icon": "$(sort-precedence)",
 				"category": "Azure DevOps Workbench"
 			},
 			{
@@ -794,19 +964,39 @@
 			],
 			"view/title": [
 				{
-					"command": "adoWorkbench.configurePRViewlet",
-					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view =~ /(azdopr|issues):azdo/",
-					"group": "navigation@3"
-				},
-				{
-					"command": "adoWorkbench.createPullRequest",
+					"command": "adoWorkbench.selectFilter",
 					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view == azdopr:azdo",
 					"group": "navigation@1"
 				},
 				{
-					"command": "adoWorkbench.refreshList",
+					"command": "adoWorkbench.selectGroupBy",
 					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view == azdopr:azdo",
 					"group": "navigation@2"
+				},
+				{
+					"command": "adoWorkbench.selectSortBy",
+					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view == azdopr:azdo",
+					"group": "navigation@3"
+				},
+				{
+					"command": "adoWorkbench.openDashboardPage",
+					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view == azdopr:azdo",
+					"group": "navigation@4"
+				},
+				{
+					"command": "adoWorkbench.createPullRequest",
+					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view == azdopr:azdo",
+					"group": "navigation@5"
+				},
+				{
+					"command": "adoWorkbench.refreshList",
+					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view == azdopr:azdo",
+					"group": "navigation@6"
+				},
+				{
+					"command": "adoWorkbench.configurePRViewlet",
+					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view =~ /(azdopr|issues):azdo/",
+					"group": "navigation@7"
 				},
 				{
 					"command": "adoWorkbench.refreshChanges",
@@ -816,21 +1006,6 @@
 				{
 					"command": "adoWorkbench.openAllDiffs",
 					"when": "view == azdoprStatus:azdo",
-					"group": "navigation@1"
-				},
-				{
-					"command": "adoWorkbench.openDashboardPage",
-					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view == azdopr:azdo",
-					"group": "navigation@1"
-				},
-				{
-					"command": "adoWorkbench.refreshDashboard",
-					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view == azdoprDashboard:azdo",
-					"group": "navigation@2"
-				},
-				{
-					"command": "adoWorkbench.openDashboardPage",
-					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view == azdoprDashboard:azdo",
 					"group": "navigation@1"
 				},
 				{

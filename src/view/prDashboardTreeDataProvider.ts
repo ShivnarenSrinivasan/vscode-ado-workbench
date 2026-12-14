@@ -8,12 +8,22 @@ import { ReposManagerState } from '../azdo/folderRepositoryManager';
 import { PRType } from '../azdo/interface';
 import { RepositoriesManager } from '../azdo/repositoriesManager';
 import { onDidUpdatePR } from '../commands';
+import { PrGroupBy, PrQueryFilter } from '../common/prQuery';
 import { ITelemetry } from '../common/telemetry';
 import { SETTINGS_NAMESPACE } from '../constants';
 import { PRCategoryActionNode, PRCategoryActionType } from './treeNodes/categoryNode';
+import { CustomQueryCategoryTreeNode } from './treeNodes/customQueryCategoryNode';
 import { DashboardCategoryTreeNode } from './treeNodes/dashboardCategoryNode';
 import { handleTreeCheckboxChange } from './treeNodes/treeCheckboxHandler';
 import { BaseTreeNode, TreeNode } from './treeNodes/treeNode';
+
+const GROUP_BY_STATE_KEY = 'adoWorkbench.dashboardGroupBy';
+const GROUP_BY_OPTIONS: { label: string; description: string; value: PrGroupBy }[] = [
+	{ label: 'Flat', description: 'No extra grouping inside categories', value: 'flat' },
+	{ label: 'Repository', description: 'Group pull requests by repository', value: 'repo' },
+	{ label: 'Author', description: 'Group pull requests by author', value: 'author' },
+	{ label: 'Vote / Status', description: 'Group pull requests by review & merge status', value: 'status' },
+];
 
 // Single cross-repo view: one category list (Waiting For My Review / Assigned To Me / Created By Me /
 // All Active) merged across every FolderRepositoryManager in the workspace, instead of the main
@@ -28,15 +38,44 @@ export class PullRequestDashboardTreeDataProvider
 	private _view: vscode.TreeView<TreeNode>;
 	private _reposManager: RepositoriesManager | undefined;
 	private _initialized = false;
+	private _groupBy: PrGroupBy;
 
 	get view(): vscode.TreeView<TreeNode> {
 		return this._view;
 	}
 
-	constructor(private _telemetry: ITelemetry) {
+	get groupBy(): PrGroupBy {
+		return this._groupBy;
+	}
+
+	constructor(private _telemetry: ITelemetry, private _workspaceState?: vscode.Memento) {
 		this._disposables = [];
+		const defaultGroupBy = vscode.workspace
+			.getConfiguration(SETTINGS_NAMESPACE)
+			.get<PrGroupBy>('defaultGroupBy', 'flat');
+		this._groupBy = this._workspaceState?.get<PrGroupBy>(GROUP_BY_STATE_KEY) ?? defaultGroupBy;
+
 		this._disposables.push(
 			vscode.commands.registerCommand('adoWorkbench.refreshDashboard', () => {
+				this._onDidChangeTreeData.fire();
+			}),
+		);
+
+		this._disposables.push(
+			vscode.commands.registerCommand('adoWorkbench.selectGroupBy', async () => {
+				const picked = await vscode.window.showQuickPick(
+					GROUP_BY_OPTIONS.map(opt => ({
+						...opt,
+						picked: opt.value === this._groupBy,
+						description: opt.value === this._groupBy ? `${opt.description} (current)` : opt.description,
+					})),
+					{ placeHolder: 'Group pull requests in the Dashboard sidebar by...' },
+				);
+				if (!picked || picked.value === this._groupBy) {
+					return;
+				}
+				this._groupBy = picked.value;
+				await this._workspaceState?.update(GROUP_BY_STATE_KEY, picked.value);
 				this._onDidChangeTreeData.fire();
 			}),
 		);
@@ -67,13 +106,24 @@ export class PullRequestDashboardTreeDataProvider
 		this._disposables.push(onDidUpdatePR(() => this._onDidChangeTreeData.fire()));
 		this._disposables.push(
 			vscode.workspace.onDidChangeConfiguration(e => {
-				if (
+				const relevant =
 					e.affectsConfiguration(`${SETTINGS_NAMESPACE}.fileListLayout`) ||
 					e.affectsConfiguration(`${SETTINGS_NAMESPACE}.showAvatars`) ||
-					e.affectsConfiguration(`${SETTINGS_NAMESPACE}.showHoverCards`)
-				) {
-					this._onDidChangeTreeData.fire();
+					e.affectsConfiguration(`${SETTINGS_NAMESPACE}.showHoverCards`) ||
+					e.affectsConfiguration(`${SETTINGS_NAMESPACE}.queries`) ||
+					e.affectsConfiguration(`${SETTINGS_NAMESPACE}.defaultGroupBy`);
+				if (!relevant) {
+					return;
 				}
+				if (
+					e.affectsConfiguration(`${SETTINGS_NAMESPACE}.defaultGroupBy`) &&
+					!this._workspaceState?.get<PrGroupBy>(GROUP_BY_STATE_KEY)
+				) {
+					this._groupBy = vscode.workspace
+						.getConfiguration(SETTINGS_NAMESPACE)
+						.get<PrGroupBy>('defaultGroupBy', 'flat');
+				}
+				this._onDidChangeTreeData.fire();
 			}),
 		);
 	}
@@ -125,12 +175,23 @@ export class PullRequestDashboardTreeDataProvider
 				this._childrenDisposables.forEach(dispose => dispose.dispose());
 			}
 
+			const getGroupBy = () => this._groupBy;
 			const result: TreeNode[] = [
-				new DashboardCategoryTreeNode(this, this._reposManager, this._telemetry, PRType.NeedsMyReview),
-				new DashboardCategoryTreeNode(this, this._reposManager, this._telemetry, PRType.AssignedToMe),
-				new DashboardCategoryTreeNode(this, this._reposManager, this._telemetry, PRType.CreatedByMe),
-				new DashboardCategoryTreeNode(this, this._reposManager, this._telemetry, PRType.AllActive),
+				new DashboardCategoryTreeNode(this, this._reposManager, this._telemetry, PRType.NeedsMyReview, getGroupBy),
+				new DashboardCategoryTreeNode(this, this._reposManager, this._telemetry, PRType.AssignedToMe, getGroupBy),
+				new DashboardCategoryTreeNode(this, this._reposManager, this._telemetry, PRType.CreatedByMe, getGroupBy),
+				new DashboardCategoryTreeNode(this, this._reposManager, this._telemetry, PRType.AllActive, getGroupBy),
 			];
+			const customQueries = vscode.workspace
+				.getConfiguration(SETTINGS_NAMESPACE)
+				.get<PrQueryFilter[]>('queries', []);
+			if (Array.isArray(customQueries)) {
+				customQueries.forEach((query, index) => {
+					if (query && typeof query === 'object' && query.label) {
+						result.push(new CustomQueryCategoryTreeNode(this, this._reposManager!, query, getGroupBy, index));
+					}
+				});
+			}
 			this._childrenDisposables = result;
 			return result;
 		}

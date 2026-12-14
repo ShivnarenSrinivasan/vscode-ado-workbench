@@ -221,7 +221,7 @@ export const ThreadStatus: { [status: string]: string } = {
 	'1': 'Active',
 	'2': 'Fixed',
 	'3': 'WontFix',
-	'4': 'Closed',
+	'4': 'Abandoned',
 	// '5': 'ByDesign',
 	'6': 'Pending',
 };
