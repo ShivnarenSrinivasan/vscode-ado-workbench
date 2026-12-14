@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
-import { Azdo, CredentialStore } from './credentials';
-import { getEntitlementApi, IUserEntitlementApi, User } from './entitlementApi';
+import { CredentialStore } from './credentials';
+import { IUserEntitlementApi, User } from './entitlementApi';
 import Logger from '../common/logger';
 import { ITelemetry } from '../common/telemetry';
 import { errorMessage } from '../common/utils';
@@ -8,21 +8,24 @@ import { errorMessage } from '../common/utils';
 export class AzdoUserManager implements vscode.Disposable {
 	static readonly ID = 'UserManager';
 	private _toDispose: vscode.Disposable[] = [];
-	private _hub: Azdo | undefined;
-	private _entitlementApi?: IUserEntitlementApi;
 	private _identityCache: User[];
 
 	constructor(private readonly _credentialStore: CredentialStore, private readonly _telemetry: ITelemetry) {
 		this._identityCache = [];
+		this._toDispose.push(
+			this._credentialStore.onDidChangeCredentials(() => {
+				this._identityCache = [];
+			}),
+		);
+	}
+
+	private async getEntitlementApi(): Promise<IUserEntitlementApi | undefined> {
+		const hub = await this._credentialStore.getAuthenticatedHub();
+		return hub?.getEntitlementApi();
 	}
 
 	async ensure(): Promise<AzdoUserManager> {
-		if (!this._credentialStore.isAuthenticated()) {
-			await this._credentialStore.initialize();
-		}
-		this._hub = this._credentialStore.getHub();
-		this._entitlementApi = this._hub ? await getEntitlementApi(this._hub.connection) : undefined;
-
+		await this.getEntitlementApi();
 		return this;
 	}
 
@@ -38,7 +41,8 @@ export class AzdoUserManager implements vscode.Disposable {
 				return users;
 			}
 
-			const searchResult = await this._entitlementApi?.searchUserEntitlement(`name eq '${filter}'`);
+			const entitlementApi = await this.getEntitlementApi();
+			const searchResult = await entitlementApi?.searchUserEntitlement(`name eq '${filter}'`);
 			const members = searchResult?.members ?? [];
 
 			this._identityCache = [

@@ -9,7 +9,7 @@ import { Repository } from './api/api';
 import { GitApiImpl } from './api/api1';
 import { CredentialStore } from './azdo/credentials';
 import { FileReviewedStatusService } from './azdo/fileReviewedStatusService';
-import { FolderRepositoryManager, ReposManagerState } from './azdo/folderRepositoryManager';
+import { FolderRepositoryManager, ReposManagerState, ReposManagerStateContext } from './azdo/folderRepositoryManager';
 import { PullRequestOverviewPanel } from './azdo/pullRequestOverview';
 import { RepositoriesManager } from './azdo/repositoriesManager';
 import { AzdoUserManager } from './azdo/userManager';
@@ -75,43 +75,21 @@ function waitForRepositoriesLoaded(reposManager: RepositoriesManager): Promise<v
 	});
 }
 
-async function init(
+async function initGitFeatures(
 	context: vscode.ExtensionContext,
 	git: GitApiImpl,
 	credentialStore: CredentialStore,
+	workItem: AzdoWorkItem,
+	userManager: AzdoUserManager,
 	repositories: Repository[],
 	tree: PullRequestsTreeDataProvider,
 	liveshareApiPromise: Promise<LiveShare | undefined>,
 	telemetry: TelemetryReporter,
 ): Promise<void> {
-	context.subscriptions.push(Logger);
 	Logger.appendLine('Git repository found, initializing review manager and pr tree view.');
-
-	// vscode.authentication.onDidChangeSessions(async e => {
-	// 	if (e.provider.id === 'github') {
-	// 		await reposManager.clearCredentialCache();
-	// 		if (reviewManagers) {
-	// 			reviewManagers.forEach(reviewManager => reviewManager.updateState());
-	// 		}
-	// 	}
-	// });
 
 	const localStorageService = new LocalStorageService(context.workspaceState);
 	const fileReviewedStatusService = new FileReviewedStatusService(localStorageService);
-
-	const refreshCredentials = async () => {
-		await reposManager.clearCredentialCache();
-		if (reviewManagers) {
-			reviewManagers.forEach(reviewManager => reviewManager.updateState());
-		}
-	};
-	vscode.authentication.onDidChangeSessions(async e => {
-		if (e.provider.id !== 'microsoft') {
-			return;
-		}
-
-		await refreshCredentials();
-	});
 
 	context.subscriptions.push(new FileTypeDecorationProvider());
 	// Sort the repositories to match folders in a multiroot workspace (if possible).
@@ -134,13 +112,6 @@ async function init(
 		});
 	}
 
-	const workItem = new AzdoWorkItem(credentialStore, telemetry);
-	await workItem.ensure();
-	context.subscriptions.push(workItem);
-
-	const userManager = new AzdoUserManager(credentialStore, telemetry);
-	await userManager.ensure();
-	context.subscriptions.push(userManager);
 	const folderManagers = repositories.map(
 		repository => new FolderRepositoryManager(repository, telemetry, git, credentialStore, fileReviewedStatusService),
 	);
@@ -163,9 +134,30 @@ async function init(
 	const reviewsManager = new ReviewsManager(context, reposManager, reviewManagers, tree, changesTree, telemetry, git);
 	context.subscriptions.push(reviewsManager);
 	tree.initialize(reposManager);
-	registerCommands(context, reposManager, reviewManagers, workItem, userManager, telemetry, credentialStore, tree);
-	// Subscribed only now: refreshCredentials needs reposManager and reviewManagers to exist.
-	context.subscriptions.push(credentialStore.onDidFindSession(refreshCredentials));
+	registerCommands(context, reposManager, reviewManagers, workItem, userManager, telemetry, tree);
+
+	// React to CredentialStore updates directly instead of registering a second
+	// vscode.authentication.onDidChangeSessions listener that races CredentialStore.initialize().
+	let handlingCredentialsChange = false;
+	const refreshCredentials = async () => {
+		handlingCredentialsChange = true;
+		try {
+			await reposManager.clearCredentialCache();
+		} finally {
+			handlingCredentialsChange = false;
+		}
+		reviewManagers.forEach(reviewManager => reviewManager.updateState());
+	};
+	context.subscriptions.push(
+		credentialStore.onDidChangeCredentials(() => {
+			if (handlingCredentialsChange) {
+				return;
+			}
+			reposManager.resetFolderStates();
+			reviewManagers.forEach(reviewManager => reviewManager.updateState());
+		}),
+		credentialStore.onDidFindSession(refreshCredentials),
+	);
 
 	const deepLinkProcessor = (uri: vscode.Uri) => {
 		handleDeepLinkUri(uri, reposManager, context.extensionPath, workItem, userManager).catch(e => {
@@ -257,20 +249,21 @@ async function init(
 	// repo the git extension opened late - no reload required.
 	tree.setRepositoryReconciler(() => reconcileRepositories(false));
 
-	git.onDidChangeState(() => {
-		reconcileRepositories();
-		reviewManagers.forEach(reviewManager => reviewManager.updateState());
-	});
-
-	git.onDidOpenRepository(repo => {
-		try {
-			if (ensureManagerForRepo(repo)) {
-				tree.refresh();
+	context.subscriptions.push(
+		git.onDidChangeState(() => {
+			reconcileRepositories();
+			reviewManagers.forEach(reviewManager => reviewManager.updateState());
+		}),
+		git.onDidOpenRepository(repo => {
+			try {
+				if (ensureManagerForRepo(repo)) {
+					tree.refresh();
+				}
+			} catch (e) {
+				Logger.appendLine(`onDidOpenRepository: failed to add repo ${repo.rootUri.toString()}: ${e}`);
 			}
-		} catch (e) {
-			Logger.appendLine(`onDidOpenRepository: failed to add repo ${repo.rootUri.toString()}: ${e}`);
-		}
-	});
+		}),
+	);
 
 	// Sweep the full repo list now and a few times shortly after activation: the git extension opens
 	// nested repos slightly after we initialize, and this catches the stragglers automatically (the
@@ -281,20 +274,22 @@ async function init(
 		context.subscriptions.push(new vscode.Disposable(() => clearTimeout(handle)));
 	}
 
-	git.onDidCloseRepository(repo => {
-		reposManager.removeRepo(repo);
+	context.subscriptions.push(
+		git.onDidCloseRepository(repo => {
+			reposManager.removeRepo(repo);
 
-		const reviewManagerIndex = reviewManagers.findIndex(
-			manager => manager.repository.rootUri.toString() === repo.rootUri.toString(),
-		);
-		if (reviewManagerIndex) {
-			const manager = reviewManagers[reviewManagerIndex];
-			reviewManagers.splice(reviewManagerIndex);
-			manager.dispose();
-		}
+			const reviewManagerIndex = reviewManagers.findIndex(
+				manager => manager.repository.rootUri.toString() === repo.rootUri.toString(),
+			);
+			if (reviewManagerIndex !== -1) {
+				const manager = reviewManagers[reviewManagerIndex];
+				reviewManagers.splice(reviewManagerIndex, 1);
+				manager.dispose();
+			}
 
-		tree.refresh();
-	});
+			tree.refresh();
+		}),
+	);
 
 	await vscode.commands.executeCommand('setContext', 'azdo:initialized', true);
 	// TODO Investigate what is intialized in issues
@@ -402,6 +397,40 @@ export async function activate(context: vscode.ExtensionContext): Promise<GitApi
 		await credentialStore.initialize();
 	}
 
+	// Org-level services and auth commands run regardless of whether a Git repository is open,
+	// so org/project-scoped features (Boards, Pipelines) do not depend on Git discovery.
+	context.subscriptions.push(Logger);
+
+	const workItem = new AzdoWorkItem(credentialStore, telemetry);
+	context.subscriptions.push(workItem);
+
+	const userManager = new AzdoUserManager(credentialStore, telemetry);
+	context.subscriptions.push(userManager);
+
+	context.subscriptions.push(
+		vscode.commands.registerCommand('adoWorkbench.signin', async () => {
+			await credentialStore.forceAuthentication();
+		}),
+		vscode.commands.registerCommand('adoWorkbench.signout', async () => {
+			await credentialStore.logout();
+		}),
+	);
+
+	let gitFeaturesInitialized = false;
+	const syncOrgAuthState = () => {
+		if (!gitFeaturesInitialized) {
+			void vscode.commands.executeCommand(
+				'setContext',
+				ReposManagerStateContext,
+				credentialStore.isAuthenticated()
+					? ReposManagerState.RepositoriesLoaded
+					: ReposManagerState.NeedsAuthentication,
+			);
+		}
+	};
+	syncOrgAuthState();
+	context.subscriptions.push(credentialStore.onDidChangeCredentials(syncOrgAuthState));
+
 	const liveshareGitProvider = registerLiveShareGitProvider(apiImpl);
 	context.subscriptions.push(liveshareGitProvider);
 	const liveshareApiPromise = liveshareGitProvider.initialize();
@@ -417,20 +446,25 @@ export async function activate(context: vscode.ExtensionContext): Promise<GitApi
 		vscode.workspace.registerTextDocumentContentProvider(URI_SCHEME_PR, getInMemPRContentProvider()),
 	);
 
-	if (apiImpl.repositories.length > 0) {
-		await init(
+	const bootGitFeatures = (repositories: Repository[]) => {
+		gitFeaturesInitialized = true;
+		return initGitFeatures(
 			context,
 			apiImpl,
 			credentialStore,
-			apiImpl.repositories,
+			workItem,
+			userManager,
+			repositories,
 			prTree,
 			liveshareApiPromise,
 			telemetry,
 		);
+	};
+
+	if (apiImpl.repositories.length > 0) {
+		await bootGitFeatures(apiImpl.repositories);
 	} else {
-		onceEvent(apiImpl.onDidOpenRepository)(r =>
-			init(context, apiImpl, credentialStore, [r], prTree, liveshareApiPromise, telemetry),
-		);
+		onceEvent(apiImpl.onDidOpenRepository)(r => bootGitFeatures([r]));
 	}
 
 	return apiImpl;

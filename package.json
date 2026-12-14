@@ -761,7 +761,7 @@
 			"commandPalette": [
 				{
 					"command": "adoWorkbench.signout",
-					"when": "gitOpenRepositoryCount != 0 && azdo:authenticated"
+					"when": "azdo:authenticated"
 				},
 				{
 					"command": "adoWorkbench.configureRemotes",
@@ -770,10 +770,6 @@
 				{
 					"command": "adoWorkbench.configurePRViewlet",
 					"when": "gitOpenRepositoryCount != 0"
-				},
-				{
-					"command": "adoWorkbench.signout",
-					"when": "false"
 				},
 				{
 					"command": "adoWorkbench.exit",
@@ -917,7 +913,7 @@
 				},
 				{
 					"command": "adoWorkbench.signin",
-					"when": "gitOpenRepositoryCount != 0 && azdo:hasAzdoRemotes"
+					"when": "!azdo:authenticated"
 				},
 				{
 					"command": "adoWorkbench.signinAndRefreshList",
@@ -985,7 +981,7 @@
 				},
 				{
 					"command": "adoWorkbench.configurePRViewlet",
-					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view =~ /(azdopr|issues):azdo/",
+					"when": "gitOpenRepositoryCount != 0 && azdo:initialized && view == azdopr:azdo",
 					"group": "navigation@7"
 				},
 				{
@@ -1193,36 +1189,7 @@
 					"when": "commentController =~ /^azdopr-(browse|review)/"
 				}
 			]
-		},
-		"colors": [
-			{
-				"id": "issues.newIssueDecoration",
-				"defaults": {
-					"dark": "#ffffff48",
-					"light": "#00000048",
-					"highContrast": "editor.foreground"
-				},
-				"description": "The color used for the assignees and labels fields in a new issue editor."
-			},
-			{
-				"id": "issues.open",
-				"defaults": {
-					"dark": "#22863a",
-					"light": "#22863a",
-					"highContrast": "editor.foreground"
-				},
-				"description": "The color used for indicating that an issue is open."
-			},
-			{
-				"id": "issues.closed",
-				"defaults": {
-					"dark": "#cb2431",
-					"light": "#cb2431",
-					"highContrast": "editor.foreground"
-				},
-				"description": "The color used for indicating that an issue is closed."
-			}
-		]
+		}
 	},
 	"scripts": {
 		"postinstall": "pnpm run update-dts",

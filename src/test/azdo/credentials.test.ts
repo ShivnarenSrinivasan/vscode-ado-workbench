@@ -4,6 +4,7 @@ import { createSandbox, SinonSandbox, SinonStub } from 'sinon';
 import * as vscode from 'vscode';
 import { GitApiImpl } from '../../api/api1';
 import { CredentialStore } from '../../azdo/credentials';
+import { AzdoWorkItem } from '../../azdo/workItem';
 import { SETTINGS_NAMESPACE } from '../../constants';
 import { createFakeSecretStorage } from '../mocks/mockExtensionContext';
 import { MockTelemetry } from '../mocks/mockTelemetry';
@@ -131,5 +132,58 @@ describe('CredentialStore sign-in prompts', function () {
 		await ((store as unknown) as { checkForSession(): Promise<void> }).checkForSession();
 
 		assert.equal(getSession.callCount, 0);
+	});
+
+	it('caches API clients per Azdo hub and evicts rejected promises so failures can be retried', async function () {
+		patToken = 'valid-pat';
+		await store.initialize();
+		const hub = store.getHub();
+		assert.ok(hub, 'expected hub');
+
+		const fakeApi = { getWorkItem: sinon.stub() };
+		const getWit = sinon.stub(hub.connection, 'getWorkItemTrackingApi');
+		getWit.onFirstCall().rejects(new Error('transient error'));
+		getWit.onSecondCall().resolves(fakeApi as never);
+
+		await assert.rejects(() => hub.getWorkItemTrackingApi(), /transient error/);
+		const first = await hub.getWorkItemTrackingApi();
+		const second = await hub.getWorkItemTrackingApi();
+
+		assert.equal(first, fakeApi);
+		assert.equal(second, fakeApi);
+		assert.equal(getWit.callCount, 2);
+	});
+
+	it('fires onDidChangeCredentials on sign-in, refresh, and sign-out, and AzdoWorkItem picks up the new client', async function () {
+		const changed = sinon.spy();
+		store.onDidChangeCredentials(changed);
+
+		const firstApi = { getWorkItem: sinon.stub().resolves({ id: 101 }) };
+		const secondApi = { getWorkItem: sinon.stub().resolves({ id: 102 }) };
+		const getWit = sinon.stub(azdev.WebApi.prototype, 'getWorkItemTrackingApi');
+		getWit.onFirstCall().resolves(firstApi as never);
+		getWit.onSecondCall().resolves(secondApi as never);
+
+		patToken = 'pat-1';
+		await store.initialize();
+		assert.equal(changed.callCount, 1);
+
+		const workItem = new AzdoWorkItem(store, new MockTelemetry());
+		const item1 = await workItem.getWorkItemById(101);
+		assert.equal(item1?.id, 101);
+
+		// Re-initializing replaces the hub; AzdoWorkItem must use the new client rather than a stale one.
+		patToken = 'pat-2';
+		await store.reset();
+		assert.equal(changed.callCount, 2);
+
+		const item2 = await workItem.getWorkItemById(102);
+		assert.equal(item2?.id, 102);
+		assert.equal(firstApi.getWorkItem.callCount, 1);
+		assert.equal(secondApi.getWorkItem.callCount, 1);
+
+		await store.logout();
+		assert.equal(changed.callCount, 3);
+		workItem.dispose();
 	});
 });

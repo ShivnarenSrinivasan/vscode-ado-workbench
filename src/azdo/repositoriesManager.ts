@@ -205,6 +205,10 @@ export class RepositoriesManager implements vscode.Disposable {
 
 	async clearCredentialCache(): Promise<void> {
 		await this._credentialStore.reset();
+		this.resetFolderStates();
+	}
+
+	resetFolderStates(): void {
 		this._folderStates.clear();
 		this.state = ReposManagerState.Initializing;
 	}

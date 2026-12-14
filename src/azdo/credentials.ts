@@ -1,16 +1,24 @@
 import * as azdev from 'azure-devops-node-api';
+import { IBuildApi } from 'azure-devops-node-api/BuildApi';
+import { ICoreApi } from 'azure-devops-node-api/CoreApi';
+import { IGitApi } from 'azure-devops-node-api/GitApi';
 import { IRequestHandler } from 'azure-devops-node-api/interfaces/common/VsoBaseInterfaces';
 import { Identity } from 'azure-devops-node-api/interfaces/IdentitiesInterfaces';
+import { IPolicyApi } from 'azure-devops-node-api/PolicyApi';
+import { IReleaseApi } from 'azure-devops-node-api/ReleaseApi';
+import { IWorkApi } from 'azure-devops-node-api/WorkApi';
+import { IWorkItemTrackingApi } from 'azure-devops-node-api/WorkItemTrackingApi';
 import * as jwt from 'jsonwebtoken';
 import * as vscode from 'vscode';
+import { initAvatarCache } from './avatarCache';
+import { getEntitlementApi, IUserEntitlementApi } from './entitlementApi';
+import { parseAzdoRemoteUrl } from './remoteUrlParser';
 import { IGit } from '../api/api';
 import Logger from '../common/logger';
 import { parseRepositoryRemotes, Remote } from '../common/remote';
 import { ITelemetry } from '../common/telemetry';
 import { errorMessage } from '../common/utils';
 import { EXTENSION_ID, SETTINGS_NAMESPACE } from '../constants';
-import { initAvatarCache } from './avatarCache';
-import { parseAzdoRemoteUrl } from './remoteUrlParser';
 
 const PROJECT_SETTINGS = 'projectName';
 const ORGURL_SETTINGS = 'orgUrl';
@@ -39,6 +47,7 @@ const rankRemoteForOrgInference = (r: Remote): number => {
 
 export class Azdo {
 	private _authHandler: IRequestHandler;
+	private _apiClients: Map<string, Promise<unknown>> = new Map();
 	public connection: azdev.WebApi;
 	public authenticatedUser: Identity | undefined;
 
@@ -56,6 +65,51 @@ export class Azdo {
 
 	public getNewWebApiClient(orgUrl: string): azdev.WebApi {
 		return new azdev.WebApi(orgUrl, this._authHandler);
+	}
+
+	private getOrCreateApi<T>(key: string, factory: () => Promise<T>): Promise<T> {
+		const cached = this._apiClients.get(key) as Promise<T> | undefined;
+		if (cached) {
+			return cached;
+		}
+		const pending = factory().catch(err => {
+			this._apiClients.delete(key);
+			throw err;
+		});
+		this._apiClients.set(key, pending);
+		return pending;
+	}
+
+	public getCoreApi(): Promise<ICoreApi> {
+		return this.getOrCreateApi('core', () => this.connection.getCoreApi());
+	}
+
+	public getGitApi(): Promise<IGitApi> {
+		return this.getOrCreateApi('git', () => this.connection.getGitApi());
+	}
+
+	public getPolicyApi(): Promise<IPolicyApi> {
+		return this.getOrCreateApi('policy', () => this.connection.getPolicyApi());
+	}
+
+	public getWorkItemTrackingApi(): Promise<IWorkItemTrackingApi> {
+		return this.getOrCreateApi('wit', () => this.connection.getWorkItemTrackingApi());
+	}
+
+	public getWorkApi(): Promise<IWorkApi> {
+		return this.getOrCreateApi('work', () => this.connection.getWorkApi());
+	}
+
+	public getBuildApi(): Promise<IBuildApi> {
+		return this.getOrCreateApi('build', () => this.connection.getBuildApi());
+	}
+
+	public getReleaseApi(): Promise<IReleaseApi> {
+		return this.getOrCreateApi('release', () => this.connection.getReleaseApi());
+	}
+
+	public getEntitlementApi(): Promise<IUserEntitlementApi | undefined> {
+		return this.getOrCreateApi('entitlement', () => getEntitlementApi(this.connection));
 	}
 
 	public isTokenExpired(): boolean {
@@ -87,6 +141,9 @@ export class CredentialStore implements vscode.Disposable {
 	private _disposables: vscode.Disposable[];
 	private _onDidInitialize: vscode.EventEmitter<void> = new vscode.EventEmitter();
 	public readonly onDidInitialize: vscode.Event<void> = this._onDidInitialize.event;
+	private _onDidChangeCredentials: vscode.EventEmitter<void> = new vscode.EventEmitter();
+	// Fires whenever the active Azdo hub is replaced or cleared (sign-in, token refresh, account switch, sign-out).
+	public readonly onDidChangeCredentials: vscode.Event<void> = this._onDidChangeCredentials.event;
 	private _sessionId: string | undefined;
 	private _sessionOptions: vscode.AuthenticationGetSessionOptions = BACKGROUND_SESSION_OPTIONS;
 	private _signedOut = false;
@@ -108,7 +165,10 @@ export class CredentialStore implements vscode.Disposable {
 			// token expiry, not whether the session actually changed. A sign-out/sign-in (e.g. to
 			// switch accounts) kept using the stale token until it naturally expired, since the old
 			// token was still technically unexpired and isAuthenticated() returned true.
-			vscode.authentication.onDidChangeSessions(async () => {
+			vscode.authentication.onDidChangeSessions(async e => {
+				if (e.provider.id !== 'microsoft') {
+					return;
+				}
 				await this.initialize();
 			}),
 			vscode.window.onDidChangeWindowState(async state => {
@@ -116,15 +176,26 @@ export class CredentialStore implements vscode.Disposable {
 					await this.checkForSession();
 				}
 			}),
+			this._onDidInitialize,
+			this._onDidChangeCredentials,
 			this._onDidFindSession,
 		);
 	}
 
+	private updateAuthContext(): void {
+		void vscode.commands.executeCommand('setContext', 'azdo:authenticated', this.isAuthenticated());
+	}
+
 	public async initialize(): Promise<void> {
+		const previous = this._azdoAPI;
 		try {
 			this._azdoAPI = await this.login();
 		} finally {
 			this._sessionOptions = BACKGROUND_SESSION_OPTIONS;
+		}
+		this.updateAuthContext();
+		if (this._azdoAPI !== previous) {
+			this._onDidChangeCredentials.fire();
 		}
 		if (!this._azdoAPI) {
 			// The focused window gets no focus event, so retry once on a timer too - startup sign-in
@@ -179,9 +250,21 @@ export class CredentialStore implements vscode.Disposable {
 		return this._azdoAPI;
 	}
 
+	public async getAuthenticatedHub(): Promise<Azdo | undefined> {
+		if (!this.isAuthenticated()) {
+			await this.initialize();
+		}
+		return this._azdoAPI;
+	}
+
 	public async logout(): Promise<void> {
 		this._signedOut = true;
+		const hadHub = this._azdoAPI !== undefined;
 		this._azdoAPI = undefined;
+		this.updateAuthContext();
+		if (hadHub) {
+			this._onDidChangeCredentials.fire();
+		}
 	}
 
 	public inferOrgConfigFromGitRemote(remotes: Remote[]): AzdoOrgConfig | undefined {

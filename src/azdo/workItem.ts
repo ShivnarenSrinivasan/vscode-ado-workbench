@@ -6,7 +6,7 @@ import {
 } from 'azure-devops-node-api/interfaces/WorkItemTrackingInterfaces';
 import { IWorkItemTrackingApi } from 'azure-devops-node-api/WorkItemTrackingApi';
 import * as vscode from 'vscode';
-import { Azdo, CredentialStore } from './credentials';
+import { CredentialStore } from './credentials';
 import { PullRequestModel } from '../azdo/pullRequestModel';
 import Logger from '../common/logger';
 import { ITelemetry } from '../common/telemetry';
@@ -29,24 +29,23 @@ function escapeWiql(value: string): string {
 export class AzdoWorkItem implements vscode.Disposable {
 	static readonly ID = 'WorkItem';
 	private _toDispose: vscode.Disposable[] = [];
-	private _hub: Azdo | undefined;
-	private _workTracking?: IWorkItemTrackingApi;
 
 	constructor(private readonly _credentialStore: CredentialStore, private readonly _telemetry: ITelemetry) {}
 
-	async ensure(): Promise<AzdoWorkItem> {
-		if (!this._credentialStore.isAuthenticated()) {
-			await this._credentialStore.initialize();
-		}
-		this._hub = this._credentialStore.getHub();
-		this._workTracking = await this._hub?.connection.getWorkItemTrackingApi();
+	private async getWorkTrackingApi(): Promise<IWorkItemTrackingApi | undefined> {
+		const hub = await this._credentialStore.getAuthenticatedHub();
+		return hub?.getWorkItemTrackingApi();
+	}
 
+	async ensure(): Promise<AzdoWorkItem> {
+		await this.getWorkTrackingApi();
 		return this;
 	}
 	public async getWorkItemById(id: number): Promise<WorkItem | undefined> {
 		try {
 			Logger.appendLine(`Fetching workitem for id: ${id} - started`, AzdoWorkItem.ID);
-			const res = await this._workTracking?.getWorkItem(id, undefined, undefined, WorkItemExpand.All);
+			const workTracking = await this.getWorkTrackingApi();
+			const res = await workTracking?.getWorkItem(id, undefined, undefined, WorkItemExpand.All);
 			Logger.appendLine(`Fetching workitem for id: ${id} - finished`, AzdoWorkItem.ID);
 			return res;
 		} catch (error) {
@@ -57,7 +56,8 @@ export class AzdoWorkItem implements vscode.Disposable {
 	public async getRecentWorkItems(): Promise<AccountRecentActivityWorkItemModel2[]> {
 		try {
 			Logger.appendLine(`Fetching recent workitem - started`, AzdoWorkItem.ID);
-			const result = (await this._workTracking?.getRecentActivityData()) ?? [];
+			const workTracking = await this.getWorkTrackingApi();
+			const result = (await workTracking?.getRecentActivityData()) ?? [];
 			Logger.appendLine(`Fetching recent workitem - finished`, AzdoWorkItem.ID);
 			return result;
 		} catch (error) {
@@ -96,13 +96,14 @@ export class AzdoWorkItem implements vscode.Disposable {
 				: `[System.Title] CONTAINS '${escapeWiql(trimmed)}'`;
 			const wiql = `SELECT [System.Id] FROM WorkItems WHERE ${where} ORDER BY [System.ChangedDate] DESC`;
 
-			const result = await this._workTracking?.queryByWiql({ query: wiql }, undefined, false, top);
+			const workTracking = await this.getWorkTrackingApi();
+			const result = await workTracking?.queryByWiql({ query: wiql }, undefined, false, top);
 			const ids = (result?.workItems ?? []).map(w => w.id).filter((id): id is number => id !== undefined);
 			if (ids.length === 0) {
 				return [];
 			}
 
-			const items = await this._workTracking?.getWorkItems(ids, [
+			const items = await workTracking?.getWorkItems(ids, [
 				'System.Id',
 				'System.Title',
 				'System.WorkItemType',
@@ -147,7 +148,8 @@ export class AzdoWorkItem implements vscode.Disposable {
 
 			const doc: JsonPatchDocument = [po];
 
-			const res = await this._workTracking?.updateWorkItem({}, doc, workItemId);
+			const workTracking = await this.getWorkTrackingApi();
+			const res = await workTracking?.updateWorkItem({}, doc, workItemId);
 
 			Logger.appendLine(
 				`Associating work item: ${workItemId} with PR ${pr.getPullRequestId()} - finished`,
@@ -192,7 +194,8 @@ export class AzdoWorkItem implements vscode.Disposable {
 
 			const doc: JsonPatchDocument = [po];
 
-			const res = await this._workTracking?.updateWorkItem({}, doc, workItem.id!);
+			const workTracking = await this.getWorkTrackingApi();
+			const res = await workTracking?.updateWorkItem({}, doc, workItem.id!);
 			Logger.appendLine(
 				`Removing work item: ${workItem.id} link with PR ${pr.getPullRequestId()} - finished`,
 				AzdoWorkItem.ID,

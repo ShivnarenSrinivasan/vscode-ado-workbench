@@ -6,7 +6,6 @@ import pathLib from 'path';
 import { GitPullRequestCommentThread, GitPullRequestMergeStrategy } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import * as vscode from 'vscode';
 import { GitErrorCodes } from './api/api1';
-import { CredentialStore } from './azdo/credentials';
 import { FolderRepositoryManager } from './azdo/folderRepositoryManager';
 import { PullRequest, PullRequestVote } from './azdo/interface';
 import { GHPRComment, GHPRCommentThread, TemporaryComment } from './azdo/prComment';
@@ -223,18 +222,11 @@ export function registerCommands(
 	workItem: AzdoWorkItem,
 	azdoUserManager: AzdoUserManager,
 	telemetry: ITelemetry,
-	credentialStore: CredentialStore,
 	tree: PullRequestsTreeDataProvider,
 ) {
 	context.subscriptions.push(
 		vscode.commands.registerCommand('adoWorkbench.openDashboardPage', () => {
 			PullRequestDashboardPanel.createOrShow(context.extensionPath, reposManager, telemetry, workItem, azdoUserManager);
-		}),
-	);
-
-	context.subscriptions.push(
-		vscode.commands.registerCommand('adoWorkbench.signout', async () => {
-			credentialStore.logout();
 		}),
 	);
 
@@ -1009,12 +1001,6 @@ export function registerCommands(
 				`${fileChange.fileName} from ${(commit || '').slice(0, 8)}`,
 				options,
 			);
-		}),
-	);
-
-	context.subscriptions.push(
-		vscode.commands.registerCommand('adoWorkbench.signin', async () => {
-			await reposManager.authenticate();
 		}),
 	);
 
