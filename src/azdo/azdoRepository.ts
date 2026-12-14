@@ -74,7 +74,7 @@ export class AzdoRepository implements vscode.Disposable {
 
 			await this.ensure();
 			this.commentsController = vscode.comments.createCommentController(
-				`azdopr-browse-${this.remote.normalizedHost}`,
+				`adoWorkbench-browse-${this.remote.normalizedHost}`,
 				`Azdo Pull Request for ${this.remote.normalizedHost}`,
 			);
 			this.commentsHandler = new PRCommentControllerRegistry(this.commentsController);

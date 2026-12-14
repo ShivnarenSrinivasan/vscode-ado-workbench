@@ -145,7 +145,7 @@ describe('RepositoriesManager multi-root aggregation', function () {
 		return { adoRepo, githubRepo, adoFolder, githubFolder, reposManager };
 	}
 
-	it('keeps azdo:hasAzdoRemotes true when a non-ADO folder finishes after an ADO folder', async function () {
+	it('keeps adoWorkbench:hasAzdoRemotes true when a non-ADO folder finishes after an ADO folder', async function () {
 		const executeCommand = sinon.spy(vscode.commands, 'executeCommand');
 		const { adoFolder, githubFolder, reposManager } = createMixedManagers(true);
 
@@ -153,7 +153,7 @@ describe('RepositoriesManager multi-root aggregation', function () {
 			await adoFolder.updateRepositories();
 			await githubFolder.updateRepositories();
 
-			const hasAzdoCalls = executeCommand.getCalls().filter(c => c.args[0] === 'setContext' && c.args[1] === 'azdo:hasAzdoRemotes');
+			const hasAzdoCalls = executeCommand.getCalls().filter(c => c.args[0] === 'setContext' && c.args[1] === 'adoWorkbench:hasAzdoRemotes');
 			assert.ok(hasAzdoCalls.length > 0);
 			assert.strictEqual(hasAzdoCalls.at(-1)?.args[2], true);
 		} finally {
@@ -179,7 +179,7 @@ describe('RepositoriesManager multi-root aggregation', function () {
 		}
 	});
 
-	it('removes only the closed repository and recomputes azdo:hasAzdoRemotes', async function () {
+	it('removes only the closed repository and recomputes adoWorkbench:hasAzdoRemotes', async function () {
 		const executeCommand = sinon.spy(vscode.commands, 'executeCommand');
 		const { adoRepo, adoFolder, githubFolder, reposManager } = createMixedManagers(true);
 
@@ -191,7 +191,7 @@ describe('RepositoriesManager multi-root aggregation', function () {
 			assert.strictEqual(reposManager.folderManagers.length, 1);
 			assert.strictEqual(reposManager.folderManagers[0], githubFolder);
 
-			const hasAzdoCalls = executeCommand.getCalls().filter(c => c.args[0] === 'setContext' && c.args[1] === 'azdo:hasAzdoRemotes');
+			const hasAzdoCalls = executeCommand.getCalls().filter(c => c.args[0] === 'setContext' && c.args[1] === 'adoWorkbench:hasAzdoRemotes');
 			assert.strictEqual(hasAzdoCalls.at(-1)?.args[2], false);
 		} finally {
 			reposManager.dispose();

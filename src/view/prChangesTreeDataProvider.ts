@@ -29,7 +29,7 @@ export class PullRequestChangesTreeDataProvider
 
 	constructor(private _context: vscode.ExtensionContext) {
 		super(() => this.dispose());
-		this._view = vscode.window.createTreeView('azdoprStatus:azdo', {
+		this._view = vscode.window.createTreeView('adoWorkbench.prChanges', {
 			treeDataProvider: this,
 			showCollapseAll: true,
 			manageCheckboxStateManually: true,
@@ -76,7 +76,7 @@ export class PullRequestChangesTreeDataProvider
 		// once, and a full refresh fired mid-load cancels the pending child fetches - those folders then
 		// render empty until the next refresh.
 		this._onDidChangeTreeData.fire();
-		await vscode.commands.executeCommand('setContext', 'azdo:inReviewMode', true);
+		await vscode.commands.executeCommand('setContext', 'adoWorkbench:inReviewMode', true);
 	}
 
 	async removePrFromView(pullRequestManager: FolderRepositoryManager) {
@@ -88,7 +88,7 @@ export class PullRequestChangesTreeDataProvider
 	}
 
 	async hide() {
-		await vscode.commands.executeCommand('setContext', 'azdo:inReviewMode', false);
+		await vscode.commands.executeCommand('setContext', 'adoWorkbench:inReviewMode', false);
 	}
 
 	getTreeItem(element: TreeNode): vscode.TreeItem | Thenable<vscode.TreeItem> {

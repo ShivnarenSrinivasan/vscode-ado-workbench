@@ -10,8 +10,6 @@ import {
 	PullRequestStatus,
 } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import * as vscode from 'vscode';
-import Logger from '../common/logger';
-import { formatError } from '../common/utils';
 import { getNonce, IRequestMessage, WebviewBase } from '../common/webview';
 import { AUTO_COMPLETE_CLEAR_ID, SETTINGS_NAMESPACE } from '../constants';
 import { FolderRepositoryManager } from './folderRepositoryManager';
@@ -24,9 +22,11 @@ import {
 	convertIdentityRefWithVoteToReviewer,
 	convertRESTUserToAccount,
 } from './utils';
+import Logger from '../common/logger';
+import { formatError } from '../common/utils';
 
 export class PullRequestViewProvider extends WebviewBase implements vscode.WebviewViewProvider {
-	public static readonly viewType = 'azdo:activePullRequest';
+	public static readonly viewType = 'adoWorkbench.activePullRequest';
 
 	private _view?: vscode.WebviewView;
 

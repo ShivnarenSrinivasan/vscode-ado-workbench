@@ -244,7 +244,7 @@ export class PullRequestsTreeDataProvider implements vscode.TreeDataProvider<Tre
 			),
 		);
 
-		this._view = vscode.window.createTreeView('azdopr:azdo', {
+		this._view = vscode.window.createTreeView('adoWorkbench.pullRequests', {
 			treeDataProvider: this,
 			showCollapseAll: true,
 			manageCheckboxStateManually: true,

@@ -104,7 +104,7 @@ export class RepositoriesManager implements vscode.Disposable {
 
 	private recomputeAggregateState(): void {
 		const hasAzdoRemotes = this._folderManagers.some(fm => fm.hasAzdoRemotes);
-		void vscode.commands.executeCommand('setContext', 'azdo:hasAzdoRemotes', hasAzdoRemotes);
+		void vscode.commands.executeCommand('setContext', 'adoWorkbench:hasAzdoRemotes', hasAzdoRemotes);
 
 		const states = [...this._folderStates.values()];
 		if (states.includes(ReposManagerState.NeedsAuthentication)) {

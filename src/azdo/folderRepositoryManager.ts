@@ -497,7 +497,7 @@ export class FolderRepositoryManager implements vscode.Disposable {
 
 		const activeRemotes = await this.getActiveRemotes();
 		const isAuthenticated = this._credentialStore.isAuthenticated();
-		vscode.commands.executeCommand('setContext', 'azdo:authenticated', isAuthenticated);
+		vscode.commands.executeCommand('setContext', 'adoWorkbench:authenticated', isAuthenticated);
 
 		const repositories: AzdoRepository[] = [];
 		const resolveRemotePromises: Promise<void>[] = [];

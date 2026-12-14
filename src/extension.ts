@@ -291,7 +291,7 @@ async function initGitFeatures(
 		}),
 	);
 
-	await vscode.commands.executeCommand('setContext', 'azdo:initialized', true);
+	await vscode.commands.executeCommand('setContext', 'adoWorkbench:initialized', true);
 	// TODO Investigate what is intialized in issues
 	// const issuesFeatures = new IssueFeatureRegistrar(git, reposManager, reviewManagers, context, telemetry);
 	// context.subscriptions.push(issuesFeatures);

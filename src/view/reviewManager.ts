@@ -37,7 +37,7 @@ import { SETTINGS_NAMESPACE } from '../constants';
 
 import { GitFileChangeNode, gitFileChangeNodeFilter, RemoteFileChangeNode } from './treeNodes/fileChangeNode';
 
-const FOCUS_REVIEW_MODE = 'azdo:focusedReview';
+const FOCUS_REVIEW_MODE = 'adoWorkbench:focusedReview';
 
 export class ReviewManager {
 	public static readonly ID = 'Review';

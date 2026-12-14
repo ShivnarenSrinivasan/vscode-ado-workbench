@@ -22,7 +22,7 @@ Both pillars are designed together to share one Activity Bar container, Project/
 ## 2. Goals, Non-Goals & Anti-Goals
 
 ### Goals
-- **Unified workbench UX:** One Activity Bar container (`azdo-pull-requests`, titled *Azure DevOps Workbench*) hosting **Pull Requests**, **Work Items**, and **Pipelines** views.
+- **Unified workbench UX:** One Activity Bar container (`adoWorkbench`, titled *Azure DevOps Workbench*) hosting **Pull Requests**, **Work Items**, and **Pipelines** views.
 - **Multi-project awareness:** Support workspaces where Work Items span multiple Projects (e.g., a central portfolio project holding Epics/Features alongside one or more delivery projects holding User Stories, Bugs, and Tasks) and where Boards Projects differ from open code-repo Projects.
 - **Git-repo-independent operation:** Both Boards and Pipelines work even in empty windows or non-Git folders once signed in (enabled by [ADR 0001](../../adr/0001-org-scoped-activation-and-per-hub-clients.md)).
 - **Cross-pillar workflows:**
@@ -49,9 +49,9 @@ Both pillars are designed together to share one Activity Bar container, Project/
 ## 3. Shared Foundation
 
 ### 3.1 Activity Bar Views
-Keep the existing Activity Bar container ID `azdo-pull-requests` (**Azure DevOps Workbench**) so existing user layouts do not reset. Add two tree views alongside the existing PR views:
-- `azdo:workItems` (**Work Items**), `when: "ReposManagerStateContext != NeedsAuthentication && !azdo:focusedReview"`
-- `azdo:pipelines` (**Pipelines**), `when: "ReposManagerStateContext != NeedsAuthentication && !azdo:focusedReview"`
+Use the unified Activity Bar container ID `adoWorkbench` (**Azure DevOps Workbench**). Add two tree views alongside the existing PR views:
+- `adoWorkbench.workItems` (**Work Items**), `when: "ReposManagerStateContext != NeedsAuthentication && !adoWorkbench:focusedReview"`
+- `adoWorkbench.pipelines` (**Pipelines**), `when: "ReposManagerStateContext != NeedsAuthentication && !adoWorkbench:focusedReview"`
 
 ### 3.2 Project & Team Discovery (`src/azdo/projectScope.ts`)
 A shared lightweight service backed by `hub.getCoreApi()`:
@@ -75,7 +75,7 @@ A shared lightweight service backed by `hub.getCoreApi()`:
 
 ## 4. Slice 1: Boards v1
 
-### 4.1 Work Items Sidebar Tree (`azdo:workItems`)
+### 4.1 Work Items Sidebar Tree (`adoWorkbench.workItems`)
 Top-level categories:
 1. **Assigned to Me** — aggregated across all configured Boards projects (WIQL `[System.AssignedTo] = @Me` excluding closed/removed states, or filterable). Shows a subtle project badge when >1 project is active.
 2. **Current Sprint** — per configured `{ project, team }` (grouped by Project when >1 project is active), querying the team's current iteration via `WorkApi.getTeamIterations(teamContext, 'current')` + `getIterationWorkItems`.
@@ -113,7 +113,7 @@ Triggered from a Work Item tree node or Work Item Detail:
 
 ## 5. Slice 2: Pipelines v1
 
-### 5.1 Pipelines Sidebar Tree (`azdo:pipelines`)
+### 5.1 Pipelines Sidebar Tree (`adoWorkbench.pipelines`)
 Top-level sections:
 1. **Starred** — per-user starred Pipelines synced to Azure DevOps via a small `ClientApiBase` wrapper around `/_apis/favorite/favorites?api-version=7.1-preview.1` (`artifactType: "Microsoft.TeamFoundation.Build.Definition"`), with `globalState` caching and graceful fallback if the endpoint is unavailable. Inline star/unstar toggle on every Pipeline node.
 2. **My Recent Runs** — recent Runs queued/requested by the signed-in user across active scope projects.
@@ -137,7 +137,7 @@ Top-level sections:
   - Header: Pipeline name, metadata/description, Run number, status/result badge, trigger branch & commit, requested by, duration.
   - Actions: **Queue New Run** (via `BuildApi.queueBuild`, pre-filled with the Run's branch; *(Author's call)* in-place retry of failed stages/jobs is deferred to v1.1 per ADR 0002), **Cancel Run** (when in progress), **Open Pipeline YAML** (when local), **Open in Browser**.
   - Body: Interactive **Stage → Job → Step** timeline with failure/warning highlights and **Artifacts** download/open links (`BuildApi.getArtifacts`).
-- **Step Logs (`pipeline_azdo://` virtual document):** Clicking any Step (in the tree or Run webview) opens its log via a read-only `TextDocumentContentProvider` (`BuildApi.getBuildLogLines`), stripping ANSI escape sequences cleanly so users get native VS Code search (`Cmd+F`), word wrap, selection, and copy.
+- **Step Logs (`adoWorkbench-pipeline-log://` virtual document):** Clicking any Step (in the tree or Run webview) opens its log via a read-only `TextDocumentContentProvider` (`BuildApi.getBuildLogLines`), stripping ANSI escape sequences cleanly so users get native VS Code search (`Cmd+F`), word wrap, selection, and copy.
 
 ---
 

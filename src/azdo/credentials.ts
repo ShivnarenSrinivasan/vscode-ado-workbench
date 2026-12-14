@@ -183,7 +183,7 @@ export class CredentialStore implements vscode.Disposable {
 	}
 
 	private updateAuthContext(): void {
-		void vscode.commands.executeCommand('setContext', 'azdo:authenticated', this.isAuthenticated());
+		void vscode.commands.executeCommand('setContext', 'adoWorkbench:authenticated', this.isAuthenticated());
 	}
 
 	public async initialize(): Promise<void> {

@@ -60,7 +60,7 @@ export class ReviewCommentController
 		private _getCommentPermissions: (comment: Comment) => CommentPermissions,
 	) {
 		this._commentController = vscode.comments.createCommentController(
-			`azdopr-review-${_reposManager.activePullRequest!.getPullRequestId()}`,
+			`adoWorkbench-review-${_reposManager.activePullRequest!.getPullRequestId()}`,
 			_reposManager.activePullRequest!.item.title ?? '',
 		);
 		this._commentController.commentingRangeProvider = this;
