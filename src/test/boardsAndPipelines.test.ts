@@ -5,8 +5,10 @@
 
 import { strict as assert } from 'assert';
 import { TimelineRecord } from 'azure-devops-node-api/interfaces/BuildInterfaces';
+import { WorkItem } from 'azure-devops-node-api/interfaces/WorkItemTrackingInterfaces';
 import { parsePrArtifactUrl } from '../boards/boardsService';
 import { formatBranchNameFromPattern, slugifyWorkItemTitle } from '../boards/startWorking';
+import { buildWorkGraphFromWorkItems } from '../boards/workGraphService';
 import { buildTimelineHierarchy, stripAnsi } from '../pipelines/pipelinesService';
 import { parseYamlHeaderMetadata } from '../pipelines/yamlMetadata';
 
@@ -64,5 +66,45 @@ describe('Boards & Pipelines core helpers', function () {
 			firstJob.children.map(s => s.name),
 			['Compile', 'Test'],
 		);
+	});
+
+	it('builds a cross-project Work Graph with parent hierarchy and linked PR nodes', function () {
+		const items: WorkItem[] = [
+			{
+				id: 100,
+				fields: {
+					'System.Title': 'Platform Modernization',
+					'System.WorkItemType': 'Epic',
+					'System.State': 'Active',
+					'System.TeamProject': 'portfolio-project',
+				},
+			},
+			{
+				id: 200,
+				fields: {
+					'System.Title': 'API Auth Migration',
+					'System.WorkItemType': 'User Story',
+					'System.State': 'Active',
+					'System.TeamProject': 'app-project',
+				},
+				relations: [
+					{
+						rel: 'System.LinkTypes.Hierarchy-Reverse',
+						url: 'https://dev.azure.com/your-org/_apis/wit/workItems/100',
+					},
+					{
+						rel: 'ArtifactLink',
+						url: 'vstfs:///Git/PullRequestId/proj-id%2Frepo-id%2F501',
+						attributes: { name: 'Pull Request' },
+					},
+				],
+			},
+		];
+		const graph = buildWorkGraphFromWorkItems(items, 200);
+		assert.deepEqual(graph.projects, ['app-project', 'portfolio-project']);
+		assert.equal(graph.nodes.length, 3);
+		assert.equal(graph.edges.length, 2);
+		assert.ok(graph.edges.some(e => e.from === 'wi:100' && e.to === 'wi:200' && e.label === 'PARENT_OF'));
+		assert.ok(graph.edges.some(e => e.from === 'wi:200' && e.to === 'pr:501' && e.label === 'LINKED_PR'));
 	});
 });

@@ -7,6 +7,8 @@ import * as vscode from 'vscode';
 import { BoardsService } from './boardsService';
 import { BoardsTreeDataProvider, WorkItemTreeNode } from './boardsTreeDataProvider';
 import { startWorkingOnWorkItem } from './startWorking';
+import { WorkGraphPanel } from './workGraphPanel';
+import { WorkGraphService } from './workGraphService';
 import { WorkItemDetailPanel, WorkItemPanelCallbacks } from './workItemPanel';
 import { IGit } from '../api/api';
 import { CredentialStore } from '../azdo/credentials';
@@ -24,6 +26,8 @@ export function registerBoardsCommands(
 	gitApi: IGit,
 	openPullRequest?: (prId: number, repoId?: string, projectId?: string) => Promise<boolean>,
 ): void {
+	const workGraphService = new WorkGraphService(credentialStore, boardsService);
+
 	const panelCallbacks: WorkItemPanelCallbacks = {
 		onDidMutateWorkItem: () => boardsTree.refresh(),
 		onOpenPullRequest: openPullRequest,
@@ -128,6 +132,33 @@ export function registerBoardsCommands(
 			if (node?.item.url) {
 				await vscode.env.openExternal(vscode.Uri.parse(node.item.url));
 			}
+		}),
+
+		vscode.commands.registerCommand('adoWorkbench.boards.openWorkGraph', async (arg?: number | WorkItemTreeNode) => {
+			let focusId: number | undefined;
+			if (typeof arg === 'number') {
+				focusId = arg;
+			} else if (arg instanceof WorkItemTreeNode) {
+				focusId = arg.item.id;
+			}
+			await WorkGraphPanel.createOrShow(
+				context.extensionPath,
+				workGraphService,
+				projectScope,
+				{
+					onOpenWorkItem: async id => {
+						await WorkItemDetailPanel.createOrShow(
+							context.extensionPath,
+							id,
+							boardsService,
+							userManager,
+							panelCallbacks,
+						);
+					},
+					onOpenPullRequest: openPullRequest,
+				},
+				focusId,
+			);
 		}),
 	);
 }

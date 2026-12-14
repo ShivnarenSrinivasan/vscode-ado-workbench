@@ -899,6 +899,12 @@
 				"icon": "$(globe)"
 			},
 			{
+				"command": "adoWorkbench.boards.openWorkGraph",
+				"title": "Open Work Graph",
+				"category": "Azure DevOps Workbench",
+				"icon": "$(type-hierarchy-sub)"
+			},
+			{
 				"command": "adoWorkbench.pipelines.refresh",
 				"title": "Refresh Pipelines",
 				"category": "Azure DevOps Workbench",
@@ -1218,6 +1224,11 @@
 					"group": "navigation"
 				},
 				{
+					"command": "adoWorkbench.boards.openWorkGraph",
+					"when": "view == adoWorkbench.workItems && adoWorkbench:authenticated",
+					"group": "navigation@0"
+				},
+				{
 					"command": "adoWorkbench.boards.createWorkItem",
 					"when": "view == adoWorkbench.workItems && adoWorkbench:authenticated",
 					"group": "navigation@1"
@@ -1378,6 +1389,11 @@
 					"command": "adoWorkbench.boards.openInBrowser",
 					"when": "view == adoWorkbench.workItems && viewItem == workItem",
 					"group": "inline@2"
+				},
+				{
+					"command": "adoWorkbench.boards.openWorkGraph",
+					"when": "view == adoWorkbench.workItems && viewItem == workItem",
+					"group": "workitem@1"
 				},
 				{
 					"command": "adoWorkbench.pipelines.queueRun",
@@ -1571,6 +1587,8 @@
 		"webpack-cli": "6.0.1"
 	},
 	"dependencies": {
+		"@neo4j-nvl/base": "^2.1.2",
+		"@neo4j-nvl/react": "^2.1.2",
 		"@types/diff": "^7.0.1",
 		"apollo-boost": "^0.1.22",
 		"apollo-link-context": "^1.0.12",

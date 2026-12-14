@@ -408,6 +408,7 @@ module.exports =
 				'webview-pr-dashboard': './webviews/dashboardWebview/index.ts',
 				'webview-work-item': './webviews/workItemWebview/index.ts',
 				'webview-pipeline-run': './webviews/pipelineRunWebview/index.ts',
+				'webview-work-graph': './webviews/workGraphWebview/index.ts',
 			}),
 		]);
 	};
