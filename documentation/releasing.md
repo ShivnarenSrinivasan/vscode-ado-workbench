@@ -1,37 +1,45 @@
-# How to release
+# Releasing Azure DevOps Workbench
 
-1. Edit version in [package.json](https://github.com/ankitbko/vscode-pull-request-azdo/blob/master/package.json)
+Releases are automated via GitHub Actions ([release.yml](../.github/workflows/release.yml)) using **VS Code Marketplace OIDC Trusted Publishing** (no long-lived PAT required).
 
-   - Update version of the extension - this is usually the minor version.
-   - (If necessary) Update vscode engine version
+## Pre-Release Checklist
 
-2. Update [CHANGELOG.md](https://github.com/ankitbko/vscode-pull-request-azdo/blob/master/CHANGELOG.md)
+1. **Public-repository hygiene audit:** Verify `git diff` and untracked files contain zero private organization URLs, internal project/repo/branch names, colleague names/emails, or internal PR/work-item IDs (see [AGENTS.md](../AGENTS.md)).
+2. **Local verification:**
+   ```bash
+   npx tsc --noEmit -p tsconfig.json
+   npx tsc --noEmit -p tsconfig.webviews.json
+   pnpm run lint:ci
+   pnpm run bundle
+   ```
+3. **Update version & changelog:**
+   - Bump `"version"` in [package.json](../package.json) following SemVer (`MAJOR.MINOR.PATCH`). Note that VS Code Marketplace versions cannot be downgraded once published.
+   - Add a matching version section at the top of [CHANGELOG.md](../CHANGELOG.md).
+   - If new runtime dependencies were added, update [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) / [ThirdPartyNotices.txt](../ThirdPartyNotices.txt).
+4. **Optional local `.vsix` smoke test:**
+   ```bash
+   pnpm run package
+   code --install-extension vscode-ado-workbench-<version>.vsix --force
+   ```
+   Reload VS Code and verify the packaged extension before tagging.
 
-   - In the **Changes** section, link to issues that were fixed or closed in the last sprint. Use a link to the pull request if there is no issue to reference.
-   - In the **Thank You** section, @ mention users who contributed (if there were any).
+## Publishing a Release
 
-3. If there are new dependencies that have been added, update [ThirdPartyNotices.txt](https://github.com/ankitbko/vscode-pull-request-azdo/commits/master/ThirdPartyNotices.txt).
+1. Commit the version bump and changelog update to `main` (via PR or direct commit).
+2. Create and push an annotated `v*` tag matching `package.json`:
+   ```bash
+   git tag -a v0.1.4 -m "v0.1.4"
+   git push origin main v0.1.4
+   ```
+3. Pushing `v*` automatically triggers [release.yml](../.github/workflows/release.yml), which:
+   - Installs dependencies with `pnpm@10.3.0` on Node 26 LTS
+   - Runs `tsc --noEmit`, `pnpm run lint:ci`, and `pnpm run bundle`
+   - Packages the `.vsix` with `npx vsce package --no-dependencies`
+   - Publishes to the VS Code Marketplace (`ShivnarenSrinivasan.vscode-ado-workbench`) via `npx vsce publish --oidc`
+   - Creates the GitHub Release with generated release notes and attaches the `.vsix`
+4. Monitor the run with `gh run watch` (or in GitHub Actions) until all steps succeed.
 
-4. Create PR with changes to `package.json` and `CHANGELOG.md` (and `ThirdPartyNotices.txt` when necessary)
+## Manual Fallback (if needed)
 
-   - Merge PR once changes are reviewed
-
-5. Generate VSIX
-
-   - Run `npx vsce package --no-dependencies`. This will generate a .vsix in the project directory.
-     (webpack bundles all runtime dependencies into `dist/`, so the VSIX needs no `node_modules`)
-
-6. Draft new GitHub release
-
-   - Go to: https://github.com/ankitbko/vscode-pull-request-azdo/releases
-   - Tag should be the same as the extension version (ex. `v0.5.0`)
-   - Set release title to the name of the version (ex. `0.5.0`)
-   - Copy over contents from CHANGELOG.md
-   - Upload .vsix
-   - Preview release
-   - **Publish** release
-
-7. Publish extension on marketplace
-   - Go to: https://marketplace.visualstudio.com/manage/publishers/ankitbko
-   - Find `GitHub Pull Requests`
-   - Select **...** and then **Update** and upload the .vsix you just generated
+- **Workflow dispatch:** Trigger **Release & Publish** manually in GitHub Actions (`publish_marketplace: true`).
+- **Manual Marketplace upload:** Run `pnpm run package` and upload the `.vsix` at [Visual Studio Marketplace Management](https://marketplace.visualstudio.com/manage/publishers/ShivnarenSrinivasan).

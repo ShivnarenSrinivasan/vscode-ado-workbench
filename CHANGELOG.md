@@ -1,14 +1,35 @@
 # Changelog
 
-## Unreleased
+## 0.1.3
 
-- Jujutsu (jj) workspaces without a `.git` directory - the secondary workspaces `jj workspace add` creates - now work: the extension talks to `jj` and the workspace's shared git store directly, so the pull request list, dashboard, deep links, checkout, review-mode diffs and comments all function there. VS Code's git extension never reports such folders (no `.git`), so previously the extension was simply inert in them. Checkout is jj-native (`jj new <bookmark>`), the working-copy parent `@-` plays the role of HEAD, and a bookmark on it (or the tracked remote bookmark) is the current branch; deleting a branch untracks first so a remote bookmark is never scheduled for deletion. Colocated jj repos (which do have a `.git`) keep using the git extension as before. Requires `jj` on PATH; jj 0.42 is what this was developed against.
-- **Open All Changes**: review every changed file of a PR in one scrollable editor, the way the Files tab works on Azure DevOps, instead of opening and closing one diff per file. Available from the "Open all changes" button on the PR page's Files tab, the PR row in the Pull Requests tree, the title bar of the changes view while a PR is checked out, and the command palette. Uses VS Code's built-in multi-diff editor; works with or without checking the PR out.
-- New setting `azdoPullRequests.openAllChanges.testFilesLast` (off by default) lists test files after the rest in Open All Changes, so the code under review comes first. What counts as a test file is configurable with `azdoPullRequests.openAllChanges.testFilePatterns`.
-- Fix: with a PR checked out, opening a deleted file's diff from the Files tab resolved its base side to the repository root instead of the deleted file, because Azure DevOps reports deleted files with an empty path.
-- Fix: with several windows open, every window raised its own "wants to sign in using Microsoft" modal at startup whenever the cached sign-in could not be refreshed silently (e.g. after MFA expired), then an "Error signing in - Try again?" notification - and a transient startup failure (such as `connectionData` timing out before the network is up) showed that error in each window, where "Try again" forced a brand-new browser sign-in even though the session was still valid. Background sign-ins (activation, token expiry, session changes) no longer prompt: VS Code adds a sign-in entry to the Accounts menu instead, and only the Sign in command or "Try again" opens a prompt. A signed-out window now checks again for a usable session when it regains focus and once a minute after a failed sign-in, so signing in once in any window recovers the others - re-authenticating an existing account updates the shared token cache but fires no session-change event in other windows. The Sign in command reuses a still-valid session instead of always forcing a new one.
-- Fix: after Checkout, the Changes In Pull Request view could show some folders empty until Refresh was clicked. Setting the review-mode context reveals the view and starts its load, and the full refresh fired right after cancelled VS Code's in-flight child fetches; the refresh now fires before the view is revealed.
-- Fix: when checking out an existing local branch failed (e.g. local changes in the way), Checkout fell through to creating the branch and reported `a branch named '...' already exists`, hiding the real error. Only a missing local branch now leads to creating one.
+- **Streamlined Pull Requests sidebar:** Consolidated the duplicate Dashboard and Pull Requests trees into a single **Pull Requests** view with persisted **Filter**, **Group By** (`Flat`, `Repository`, `Author`, `Vote / Status`), **Sort By** (`Recent Activity`, `Created Date`, `Title`, `Work Item Priority`), live section header summary, and instant **Show more** pagination (25 per page).
+- **Azure DevOps Activity Bar icon:** Replaced the generic PR icon with a monochrome Azure DevOps SVG logo.
+- **Shared query engine & lazy work-item enrichment:** Added schema-validated `adoWorkbench.queries` for saved sidebar filters and Dashboard presets, plus concurrency-capped, 200-ID batched work-item enrichment (type, priority, tags) with a 5-minute TTL cache.
+- **Multi-select Dashboard filters & pagination:** Replaced single-select dropdowns with multi-select checkbox popovers across Repos, Authors, PR Tags, Votes, WI Types, Priority, and WI Tags, and added per-section page controls (`15` / `25` / `50` / `All`).
+- **Repository badges & colored initials avatars:** Added `adoWorkbench.repositories` for custom repo labels/icons/colors, and added PNG silhouette detection with deterministic colored circular initials SVGs when a user has no custom photo.
+- **Interactive hover cards:** Added clickable Markdown links (repo, PR, and `AB#`/`#` work-item references) so PR hover cards stay sticky/interactive, and flattened Markdown headings/lists before truncation.
+- **Standardized ADO terminology:** Updated user-facing labels to `Active`, `Completed`, and `Abandoned`.
+
+## 0.1.2
+
+- **PR Overview quick actions:** Added compact **Copy Link** and **Open All Changes** icon buttons immediately next to `(#id)` in the PR title row.
+- **Native Viewed checkboxes:** Added folder- and file-level `TreeItem.checkboxState` checkboxes across all PR file trees, persisted via `FileReviewedStatusService`.
+- **Cleaner PR rows & hover cards:** Removed the `Description` child row (clicking a PR row opens Overview directly), added inline hover actions (`Open All Changes`, `Checkout` / `Exit Review`), authenticated author avatars, and eager cached Markdown hover cards.
+- **Settings overhaul:** Migrated `azdoPullRequests.*` to `adoWorkbench.*` organized into three Settings UI sections under **Azure DevOps Workbench** (`Connection & General`, `Pull Requests & Review`, `Pull Request Creation`).
+
+## 0.1.1
+
+- Fix: namespaced the PR overview webview serializer viewType to `adoWorkbench.PullRequestOverview` so activation no longer collides with `GitHub.vscode-pull-request-github` in mixed workspaces.
+- Fix: aggregated `azdo:hasAzdoRemotes` and `ReposManagerState` across all workspace folders in `RepositoriesManager`.
+- Fix: validated Azure DevOps hostnames in `AzdoManager.isAzdo` instead of treating non-ADO remotes as Azure DevOps.
+
+## 0.1.0
+
+- Initial release of **Azure DevOps Workbench** (`ShivnarenSrinivasan.vscode-ado-workbench`) with `adoWorkbench.*` command namespace, authenticated PR description/comment image rendering (`=WxH` resize normalization and safe HTML `<img>` handling), and automated OIDC Marketplace publishing.
+
+---
+
+### Upstream History (from `zachristmas/vscode-pull-request-azdo`)
 
 ## 2.9.0
 
