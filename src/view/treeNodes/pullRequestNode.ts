@@ -6,10 +6,11 @@
 import path from 'path';
 import { Comment, GitPullRequestCommentThread, PullRequestAsyncStatus } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import * as vscode from 'vscode';
-import { DescriptionNode } from './descriptionNode';
 import { DirectoryTreeNode } from './directoryTreeNode';
 import { GitFileChangeNode, InMemFileChangeNode, RemoteFileChangeNode } from './fileChangeNode';
+import { buildPullRequestTooltip } from './prTooltip';
 import { TreeNode, TreeNodeParent } from './treeNode';
+import { fetchAvatarAsDataUri, getCachedAvatar } from '../../azdo/avatarCache';
 import { FolderRepositoryManager } from '../../azdo/folderRepositoryManager';
 import { CommentPermissions, CommentWithPermissions, IFileChangeNode } from '../../azdo/interface';
 import { PullRequestModel } from '../../azdo/pullRequestModel';
@@ -87,6 +88,7 @@ export class PRNode extends TreeNode {
 	private _disposables: vscode.Disposable[] = [];
 
 	private _inMemPRContentProvider?: vscode.Disposable;
+	private _avatarFetchTriggered = false;
 
 	private _command!: vscode.Command;
 	public commentingRangeProvider: vscode.CommentingRangeProvider;
@@ -121,15 +123,8 @@ export class PRNode extends TreeNode {
 				this.childrenDisposables.forEach(dp => dp.dispose());
 			}
 
-			const descriptionNode = new DescriptionNode(
-				this,
-				'Description',
-				new vscode.ThemeIcon('git-pull-request'),
-				this.pullRequestModel,
-			);
-
 			if (!this.pullRequestModel.isResolved()) {
-				return [descriptionNode];
+				return [];
 			}
 
 			this._fileChanges = await this.resolveFileChanges();
@@ -153,7 +148,7 @@ export class PRNode extends TreeNode {
 				await this.resolvePRCommentController();
 			}
 
-			const result: TreeNode[] = [descriptionNode];
+			const result: TreeNode[] = [];
 			const layout = vscode.workspace.getConfiguration(SETTINGS_NAMESPACE).get<string>('fileListLayout');
 			if (layout === 'tree') {
 				// tree view
@@ -294,47 +289,78 @@ export class PRNode extends TreeNode {
 		});
 	}
 
+	getCachedTooltip(repoLabel?: string): vscode.MarkdownString {
+		const currentBranchIsForThisPR = this.pullRequestModel.equals(this._folderReposManager.activePullRequest);
+		return buildPullRequestTooltip(this.pullRequestModel, repoLabel, currentBranchIsForThisPR);
+	}
+
+	private getAuthorIconPath(): vscode.Uri | vscode.ThemeIcon {
+		if (!vscode.workspace.getConfiguration(SETTINGS_NAMESPACE).get<boolean>('showAvatars', true)) {
+			return new vscode.ThemeIcon('git-pull-request');
+		}
+		const rawAvatarUrl = this.pullRequestModel.item.createdBy?.imageUrl;
+		const cachedAvatar = getCachedAvatar(rawAvatarUrl);
+		if (rawAvatarUrl && !cachedAvatar && !this._avatarFetchTriggered) {
+			this._avatarFetchTriggered = true;
+			void fetchAvatarAsDataUri(rawAvatarUrl).then(dataUri => {
+				if (dataUri) {
+					this.refresh(this);
+				}
+			});
+		}
+		return cachedAvatar ? vscode.Uri.parse(cachedAvatar) : new vscode.ThemeIcon('git-pull-request');
+	}
+
 	getTreeItem(): vscode.TreeItem {
 		const currentBranchIsForThisPR = this.pullRequestModel.equals(this._folderReposManager.activePullRequest);
 
 		const { isDraft } = this.pullRequestModel;
-		const title = this.pullRequestModel.item.title;
+		const title = this.pullRequestModel.item.title ?? '';
 		const number = this.pullRequestModel.getPullRequestId();
 		const html_url = this.pullRequestModel.url;
-		const login = this.pullRequestModel.item.createdBy?.uniqueName;
+		const authorName =
+			this.pullRequestModel.item.createdBy?.displayName || this.pullRequestModel.item.createdBy?.uniqueName || '';
 
 		const labelPrefix = currentBranchIsForThisPR ? '✓ ' : '';
-		const tooltipPrefix = currentBranchIsForThisPR ? 'Current Branch * ' : '';
 		const formattedPRNumber = number.toString();
-		const label = `${labelPrefix}#${formattedPRNumber}: ${isDraft ? '[DRAFT] ' : ''}${title}`;
+		const label = `${labelPrefix}${isDraft ? '[DRAFT] ' : ''}${title}`;
 		// AC-02: zero extra API calls - autoCompleteSetBy is already on every fetched PR
 		// (PullRequest extends GitPullRequest).
-		const autoCompleteSuffix = this.pullRequestModel.item.autoCompleteSetBy ? ' - auto-complete' : '';
+		const autoCompleteSuffix = this.pullRequestModel.item.autoCompleteSetBy ? ' • auto-complete' : '';
 		// POL-08: mergeStatus is already in the PR list payload (zero extra API calls) - a lightweight
 		// blocker signal beats the per-node policy-evaluation fetch (that would be an M-sized, throttled
 		// addition; ship the free version first per ROADMAP Section 2.2).
 		const mergeStatus = this.pullRequestModel.item.mergeStatus;
 		let blockerSuffix = '';
 		if (mergeStatus === PullRequestAsyncStatus.Conflicts) {
-			blockerSuffix = ' - conflicts';
+			blockerSuffix = ' • conflicts';
 		} else if (mergeStatus === PullRequestAsyncStatus.RejectedByPolicy) {
-			blockerSuffix = ' - blocked by policy';
+			blockerSuffix = ' • blocked by policy';
 		}
-		const tooltip = `${tooltipPrefix}${title} by ${login}${blockerSuffix}`;
-		const description = `#${formattedPRNumber} by ${login}${blockerSuffix}${autoCompleteSuffix}`;
+		const authorSuffix = authorName ? ` • ${authorName}` : '';
+		const description = `#${formattedPRNumber}${authorSuffix}${blockerSuffix}${autoCompleteSuffix}`;
+
+		const iconPath = this.getAuthorIconPath();
+
+		const showHoverCards = vscode.workspace.getConfiguration(SETTINGS_NAMESPACE).get<boolean>('showHoverCards', true);
 
 		return {
 			label,
 			id: `${this.parent instanceof TreeNode ? this.parent.label : ''}${html_url}`, // unique id stable across checkout status
-			tooltip,
+			tooltip: showHoverCards ? this.getCachedTooltip() : undefined,
 			description,
-			collapsibleState: 1,
+			collapsibleState: vscode.TreeItemCollapsibleState.Collapsed,
 			contextValue:
 				'pullrequest' +
 				(this._isLocal ? ':local' : '') +
 				(currentBranchIsForThisPR ? ':active' : ':nonactive') +
 				(isDraft ? ':draft' : ':ready'),
-			iconPath: this.pullRequestModel.item.createdBy?.imageUrl || new vscode.ThemeIcon('github'),
+			iconPath,
+			command: {
+				title: 'Open Pull Request Overview',
+				command: 'adoWorkbench.openDescription',
+				arguments: [this.pullRequestModel],
+			},
 		};
 	}
 

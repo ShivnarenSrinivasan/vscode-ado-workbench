@@ -231,19 +231,22 @@ describe('GitHub Pull Requests view', function () {
 			assert.strictEqual(localChildren.length, 2);
 			const [localItem0, localItem1] = localChildren.map(node => node.getTreeItem());
 
-			assert.strictEqual(localItem0.label, '#1111: zero');
-			assert.strictEqual(localItem0.tooltip, 'zero by me');
-			assert.strictEqual(localItem0.description, '#1111 by me');
+			assert.strictEqual(localItem0.label, 'zero');
+			assert.ok(localItem0.tooltip instanceof vscode.MarkdownString);
+			assert.ok(localItem0.tooltip.value.includes('**zero** #1111'));
+			assert.strictEqual(localItem0.description, '#1111 • me');
 			assert.strictEqual(localItem0.collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
-			assert.strictEqual(localItem0.contextValue, 'pullrequest:local:nonactive');
-			assert.deepEqual((localItem0.iconPath as vscode.Uri).toString(), 'https://avatars.com/me.jpg');
+			assert.strictEqual(localItem0.contextValue, 'pullrequest:local:nonactive:ready');
+			assert.strictEqual(localItem0.command?.command, 'adoWorkbench.openDescription');
 
-			assert.strictEqual(localItem1.label, '✓ #2222: one');
-			assert.strictEqual(localItem1.tooltip, 'Current Branch * one by you');
-			assert.strictEqual(localItem1.description, '#2222 by you');
+			assert.strictEqual(localItem1.label, '✓ one');
+			assert.ok(localItem1.tooltip instanceof vscode.MarkdownString);
+			assert.ok(localItem1.tooltip.value.includes('Current Branch'));
+			assert.ok(localItem1.tooltip.value.includes('**one** #2222'));
+			assert.strictEqual(localItem1.description, '#2222 • you');
 			assert.strictEqual(localItem1.collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
-			assert.strictEqual(localItem1.contextValue, 'pullrequest:local:active');
-			assert.deepEqual((localItem1.iconPath as vscode.Uri).toString(), 'https://avatars.com/you.jpg');
+			assert.strictEqual(localItem1.contextValue, 'pullrequest:local:active:ready');
+			assert.strictEqual(localItem1.command?.command, 'adoWorkbench.openDescription');
 		});
 	});
 });

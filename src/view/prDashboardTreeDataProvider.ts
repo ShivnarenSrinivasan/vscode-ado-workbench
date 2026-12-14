@@ -9,8 +9,10 @@ import { PRType } from '../azdo/interface';
 import { RepositoriesManager } from '../azdo/repositoriesManager';
 import { onDidUpdatePR } from '../commands';
 import { ITelemetry } from '../common/telemetry';
+import { SETTINGS_NAMESPACE } from '../constants';
 import { PRCategoryActionNode, PRCategoryActionType } from './treeNodes/categoryNode';
 import { DashboardCategoryTreeNode } from './treeNodes/dashboardCategoryNode';
+import { handleTreeCheckboxChange } from './treeNodes/treeCheckboxHandler';
 import { BaseTreeNode, TreeNode } from './treeNodes/treeNode';
 
 // Single cross-repo view: one category list (Waiting For My Review / Assigned To Me / Created By Me /
@@ -49,14 +51,31 @@ export class PullRequestDashboardTreeDataProvider
 		this._view = vscode.window.createTreeView('azdoprDashboard:azdo', {
 			treeDataProvider: this,
 			showCollapseAll: true,
+			manageCheckboxStateManually: true,
 		});
 		this._disposables.push(this._view);
+		this._disposables.push(
+			this._view.onDidChangeCheckboxState(e => {
+				void handleTreeCheckboxChange(e, node => this.refresh(node));
+			}),
+		);
 		this._childrenDisposables = [];
 
 		// Merging/closing/etc. a PR (from its overview panel, the main tree, or here) fires this same
 		// event everywhere - without it, this view only ever updated on an explicit Refresh click, so
 		// a just-merged PR stuck around in "All Active" until you remembered to hit refresh yourself.
 		this._disposables.push(onDidUpdatePR(() => this._onDidChangeTreeData.fire()));
+		this._disposables.push(
+			vscode.workspace.onDidChangeConfiguration(e => {
+				if (
+					e.affectsConfiguration(`${SETTINGS_NAMESPACE}.fileListLayout`) ||
+					e.affectsConfiguration(`${SETTINGS_NAMESPACE}.showAvatars`) ||
+					e.affectsConfiguration(`${SETTINGS_NAMESPACE}.showHoverCards`)
+				) {
+					this._onDidChangeTreeData.fire();
+				}
+			}),
+		);
 	}
 
 	async reveal(element: TreeNode, options?: { select?: boolean; focus?: boolean; expand?: boolean }): Promise<void> {

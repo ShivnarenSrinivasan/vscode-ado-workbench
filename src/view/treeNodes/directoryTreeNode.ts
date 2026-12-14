@@ -6,6 +6,7 @@
 import * as vscode from 'vscode';
 import { GitFileChangeNode, InMemFileChangeNode, RemoteFileChangeNode } from './fileChangeNode';
 import { TreeNode, TreeNodeParent } from './treeNode';
+import { ViewedState } from '../../common/comment';
 import { GitChangeType } from '../../common/file';
 
 type FileChangeTreeNode = RemoteFileChangeNode | InMemFileChangeNode | GitFileChangeNode;
@@ -130,7 +131,31 @@ export class DirectoryTreeNode extends TreeNode implements vscode.TreeItem {
 		node.addPathRecc(tail, file);
 	}
 
+	public getAllFileNodes(): FileChangeTreeNode[] {
+		const files: FileChangeTreeNode[] = [];
+		for (const child of this.children) {
+			if (child instanceof DirectoryTreeNode) {
+				files.push(...child.getAllFileNodes());
+			} else {
+				files.push(child);
+			}
+		}
+		return files;
+	}
+
 	getTreeItem(): vscode.TreeItem {
-		return this;
+		const files = this.getAllFileNodes();
+		const allViewed = files.length > 0 && files.every(file => file.viewedState === ViewedState.VIEWED);
+		return {
+			label: this.label,
+			collapsibleState: this.collapsibleState,
+			checkboxState:
+				files.length > 0
+					? {
+							state: allViewed ? vscode.TreeItemCheckboxState.Checked : vscode.TreeItemCheckboxState.Unchecked,
+							tooltip: allViewed ? 'All files viewed' : 'Mark folder as viewed',
+						}
+					: undefined,
+		};
 	}
 }

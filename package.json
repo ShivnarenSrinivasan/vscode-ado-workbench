@@ -11,7 +11,7 @@
 		"url": "https://github.com/ShivnarenSrinivasan/vscode-ado-workbench/issues"
 	},
 	"enableProposedApi": false,
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"packageManager": "pnpm@10.3.0",
 	"pnpm": {
 		"onlyBuiltDependencies": [
@@ -51,183 +51,197 @@
 		"virtualWorkspaces": true
 	},
 	"contributes": {
-		"configuration": {
-			"type": "object",
-			"title": "Azdo Pull Requests",
-			"properties": {
-				"azdoPullRequests.projectName": {
-					"type": "string",
-					"default": "",
-					"description": "Optional. The Azure DevOps project name. Sign-in does not require it; each repository derives its own project from its git remote. Set it only to override auto-detection."
-				},
-				"azdoPullRequests.orgUrl": {
-					"type": "string",
-					"default": "",
-					"description": "The Azure DevOps organization URL, e.g. https://dev.azure.com/your-organization. Only needed when it cannot be inferred from a git remote; if unset, the extension prompts for it at sign-in."
-				},
-				"azdoPullRequests.shareLinkBaseUrl": {
-					"type": "string",
-					"default": "https://pr.zachary.christmas",
-					"description": "Base URL of the https redirect page used for shareable pull-request links (the 'Copy link' button and the 'Copy Shareable Link' command). The link, <base>/<project>/<pr>, opens the PR in VS Code and falls back to the Azure DevOps web page. Clear this to copy the plain Azure DevOps web URL instead."
-				},
-				"azdoPullRequests.patToken": {
-					"type": "string",
-					"default": "",
-					"description": "Personal Access Token for Azure Devops"
-				},
-				"azdoPullRequests.telemetry.enabled": {
-					"type": "boolean",
-					"default": true,
-					"description": "Enable usage data and errors to be sent to a Azure Appinsights online service"
-				},
-				"azdoPullRequests.diffBase": {
-					"type": "string",
-					"enum": [
-						"mergebase",
-						"head"
-					],
-					"enumDescriptions": [
-						"Use the merge base of PR",
-						"Use the target branch's HEAD"
-					],
-					"default": "mergebase",
-					"description": "The commit used to calculate diff against PR's HEAD."
-				},
-				"azdoPullRequests.pullRequestTitle": {
-					"type": "string",
-					"enum": [
-						"commit",
-						"branch",
-						"custom",
-						"ask"
-					],
-					"enumDescriptions": [
-						"Use the latest commit message",
-						"Use the branch name",
-						"Specify a custom title",
-						"Ask which of the above methods to use"
-					],
-					"default": "ask",
-					"description": "The title used when creating pull requests."
-				},
-				"azdoPullRequests.pullRequestDescription": {
-					"type": "string",
-					"enum": [
-						"template",
-						"commit",
-						"custom",
-						"ask"
-					],
-					"enumDescriptions": [
-						"Use a pull request template, or use the commit description if no templates were found",
-						"Use the latest commit message",
-						"Specify a custom description",
-						"Ask which of the above methods to use"
-					],
-					"default": "template",
-					"description": "The description used when creating pull requests."
-				},
-				"azdoPullRequests.pullRequestWorkItems": {
-					"type": "string",
-					"enum": [
-						"never",
-						"branchNumber",
-						"ask"
-					],
-					"enumDescriptions": [
-						"Do not link any work items when creating a pull request",
-						"Link work items whose ids are inferable from the source branch name (e.g. 1234-fix, AB#1234), without asking",
-						"Ask which work item ids to link (pre-filled with any inferable from the branch name)"
-					],
-					"default": "ask",
-					"description": "Which work items to link when creating a pull request."
-				},
-				"azdoPullRequests.logLevel": {
-					"type": "string",
-					"enum": [
-						"info",
-						"debug",
-						"off"
-					],
-					"default": "info",
-					"description": "Logging for Azure Devops Pull Request extension. The log is emitted to the output channel named as Azure Devops Pull Request."
-				},
-				"azdoPullRequests.remotes": {
-					"type": "array",
-					"default": [
-						"origin",
-						"upstream"
-					],
-					"items": {
-						"type": "string"
+		"configuration": [
+			{
+				"title": "Azure DevOps Workbench: Connection & General",
+				"order": 1,
+				"properties": {
+					"adoWorkbench.orgUrl": {
+						"type": "string",
+						"default": "",
+						"description": "The Azure DevOps organization URL, e.g. https://dev.azure.com/your-organization. Only needed when it cannot be inferred from a git remote; if unset, the extension prompts for it at sign-in."
 					},
-					"markdownDescription": "List of remotes, by name, to fetch pull requests from."
-				},
-				"azdoPullRequests.includeRemotes": {
-					"type": "string",
-					"enum": [
-						"default",
-						"all"
-					],
-					"default": "default",
-					"deprecationMessage": "The setting `azdoPullRequests.includeRemotes` has been deprecated. Use `azdoPullRequests.remotes` to configure what remotes are shown.",
-					"description": "By default we only support remotes created by users. If you want to see pull requests from remotes this extension created for pull requests, change this setting to 'all'."
-				},
-				"azdoPullRequests.defaultMergeMethod": {
-					"type": "string",
-					"enum": [
-						"NoFastForward",
-						"Squash",
-						"Rebase",
-						"RebaseMerge"
-					],
-					"default": "Squash",
-					"description": "The method to use when merging pull requests."
-				},
-				"azdoPullRequests.fileListLayout": {
-					"type": "string",
-					"enum": [
-						"flat",
-						"tree"
-					],
-					"default": "tree",
-					"description": "The layout to use when displaying changed files list."
-				},
-				"azdoPullRequests.openAllChanges.testFilesLast": {
-					"type": "boolean",
-					"default": false,
-					"markdownDescription": "When true, **Open All Changes** lists test files (those matching `#azdoPullRequests.openAllChanges.testFilePatterns#`) after every other changed file, so the code under review comes first. VS Code's multi-diff editor offers no way for an extension to collapse individual files, so this reorders instead."
-				},
-				"azdoPullRequests.openAllChanges.testFilePatterns": {
-					"type": "array",
-					"items": {
-						"type": "string"
+					"adoWorkbench.projectName": {
+						"type": "string",
+						"default": "",
+						"description": "Optional. The Azure DevOps project name. Sign-in does not require it; each repository derives its own project from its git remote. Set it only to override auto-detection."
 					},
-					"default": [
-						"**/*.{test,spec}.*",
-						"**/{test,tests,__tests__,__mocks__}/**",
-						"**/*.Tests/**",
-						"**/*.Tests.*/**"
-					],
-					"markdownDescription": "Glob patterns, matched against repository-relative paths, that identify test files for `#azdoPullRequests.openAllChanges.testFilesLast#`. Supports `**`, `*`, `?` and `{a,b}`."
-				},
-				"azdoPullRequests.defaultDeletionMethod.selectLocalBranch": {
-					"type": "boolean",
-					"default": true,
-					"description": "When true, the option to delete the local branch will be selected by default when deleting a branch from a pull request."
-				},
-				"azdoPullRequests.defaultDeletionMethod.selectRemote": {
-					"type": "boolean",
-					"default": true,
-					"description": "When true, the option to delete the remote will be selected by default when deleting a branch from a pull request."
+					"adoWorkbench.patToken": {
+						"type": "string",
+						"default": "",
+						"description": "Optional Personal Access Token for Azure DevOps (uses Microsoft OAuth sign-in when empty)."
+					},
+					"adoWorkbench.remotes": {
+						"type": "array",
+						"default": [
+							"origin",
+							"upstream"
+						],
+						"items": {
+							"type": "string"
+						},
+						"markdownDescription": "List of git remotes, by name, to fetch pull requests from."
+					},
+					"adoWorkbench.shareLinkBaseUrl": {
+						"type": "string",
+						"default": "",
+						"description": "Optional base URL of an https redirect page used for shareable pull-request links (<base>/<project>/<pr>). Leave empty to copy the plain Azure DevOps web URL."
+					},
+					"adoWorkbench.logLevel": {
+						"type": "string",
+						"enum": [
+							"info",
+							"debug",
+							"off"
+						],
+						"default": "info",
+						"description": "Logging level for Azure DevOps Workbench. Logs are written to the AzDO Pull Request output channel."
+					},
+					"adoWorkbench.telemetry.enabled": {
+						"type": "boolean",
+						"default": true,
+						"description": "Enable usage data and errors to be sent to telemetry."
+					}
+				}
+			},
+			{
+				"title": "Azure DevOps Workbench: Pull Requests & Review",
+				"order": 2,
+				"properties": {
+					"adoWorkbench.fileListLayout": {
+						"type": "string",
+						"enum": [
+							"flat",
+							"tree"
+						],
+						"default": "tree",
+						"description": "The layout to use when displaying the changed files list."
+					},
+					"adoWorkbench.showAvatars": {
+						"type": "boolean",
+						"default": true,
+						"description": "Show authenticated author avatars on pull request rows in the sidebar trees."
+					},
+					"adoWorkbench.showHoverCards": {
+						"type": "boolean",
+						"default": true,
+						"description": "Show rich Markdown hover cards (description excerpt, review status, and tags) when hovering pull request rows in the sidebar trees."
+					},
+					"adoWorkbench.diffBase": {
+						"type": "string",
+						"enum": [
+							"mergebase",
+							"head"
+						],
+						"enumDescriptions": [
+							"Use the merge base of the pull request",
+							"Use the target branch's HEAD"
+						],
+						"default": "mergebase",
+						"description": "The commit used to calculate diffs against the pull request's HEAD."
+					},
+					"adoWorkbench.defaultMergeMethod": {
+						"type": "string",
+						"enum": [
+							"NoFastForward",
+							"Squash",
+							"Rebase",
+							"RebaseMerge"
+						],
+						"default": "Squash",
+						"description": "The default merge strategy when completing pull requests."
+					},
+					"adoWorkbench.openAllChanges.testFilesLast": {
+						"type": "boolean",
+						"default": false,
+						"markdownDescription": "When true, **Open All Changes** lists test files (those matching `#adoWorkbench.openAllChanges.testFilePatterns#`) after every other changed file, so production code comes first."
+					},
+					"adoWorkbench.openAllChanges.testFilePatterns": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"default": [
+							"**/*.{test,spec}.*",
+							"**/{test,tests,__tests__,__mocks__}/**",
+							"**/*.Tests/**",
+							"**/*.Tests.*/**"
+						],
+						"markdownDescription": "Glob patterns, matched against repository-relative paths, that identify test files for `#adoWorkbench.openAllChanges.testFilesLast#`. Supports `**`, `*`, `?` and `{a,b}`."
+					},
+					"adoWorkbench.defaultDeletionMethod.selectLocalBranch": {
+						"type": "boolean",
+						"default": true,
+						"description": "When true, the option to delete the local branch is selected by default when deleting a branch from a pull request."
+					},
+					"adoWorkbench.defaultDeletionMethod.selectRemote": {
+						"type": "boolean",
+						"default": true,
+						"description": "When true, the option to delete the remote branch is selected by default when deleting a branch from a pull request."
+					}
+				}
+			},
+			{
+				"title": "Azure DevOps Workbench: Pull Request Creation",
+				"order": 3,
+				"properties": {
+					"adoWorkbench.pullRequestTitle": {
+						"type": "string",
+						"enum": [
+							"commit",
+							"branch",
+							"custom",
+							"ask"
+						],
+						"enumDescriptions": [
+							"Use the latest commit message",
+							"Use the branch name",
+							"Specify a custom title",
+							"Ask which of the above methods to use"
+						],
+						"default": "ask",
+						"description": "The title strategy used when creating pull requests."
+					},
+					"adoWorkbench.pullRequestDescription": {
+						"type": "string",
+						"enum": [
+							"template",
+							"commit",
+							"custom",
+							"ask"
+						],
+						"enumDescriptions": [
+							"Use a pull request template, or use the commit description if no templates were found",
+							"Use the latest commit message",
+							"Specify a custom description",
+							"Ask which of the above methods to use"
+						],
+						"default": "template",
+						"description": "The description strategy used when creating pull requests."
+					},
+					"adoWorkbench.pullRequestWorkItems": {
+						"type": "string",
+						"enum": [
+							"never",
+							"branchNumber",
+							"ask"
+						],
+						"enumDescriptions": [
+							"Do not link any work items when creating a pull request",
+							"Link work items whose ids are inferable from the source branch name (e.g. 1234-fix, AB#1234), without asking",
+							"Ask which work item ids to link (pre-filled with any inferable from the branch name)"
+						],
+						"default": "ask",
+						"description": "Which work items to link when creating a pull request."
+					}
 				}
 			}
-		},
+		],
 		"viewsContainers": {
 			"activitybar": [
 				{
 					"id": "azdo-pull-requests",
-					"title": "Azure Devops",
+					"title": "Azure DevOps Workbench",
 					"icon": "resources/icons/pull-request.png"
 				}
 			]
@@ -287,7 +301,8 @@
 			{
 				"command": "adoWorkbench.exit",
 				"title": "Exit Review Mode",
-				"category": "Azure DevOps Workbench"
+				"category": "Azure DevOps Workbench",
+				"icon": "$(sign-out)"
 			},
 			{
 				"command": "adoWorkbench.merge",
@@ -837,86 +852,86 @@
 			"view/item/context": [
 				{
 					"command": "adoWorkbench.pick",
-					"when": "view == azdopr:azdo && viewItem =~ /pullrequest(:local)?:nonactive|description/",
+					"when": "view =~ /(azdopr|azdoprDashboard):azdo/ && viewItem =~ /pullrequest(:local)?:nonactive|description/",
 					"group": "pullrequest@1"
 				},
 				{
 					"command": "adoWorkbench.pick",
-					"when": "view == azdopr:azdo && viewItem =~ /description/",
-					"group": "inline"
+					"when": "view =~ /(azdopr|azdoprDashboard):azdo/ && viewItem =~ /pullrequest(:local)?:nonactive|description/",
+					"group": "inline@2"
 				},
 				{
 					"command": "adoWorkbench.exit",
-					"when": "view == azdopr:azdo && viewItem =~ /pullrequest(:local)?:active|description/",
+					"when": "view =~ /(azdopr|azdoprDashboard):azdo/ && viewItem =~ /pullrequest(:local)?:active|description/",
 					"group": "pullrequest@1"
 				},
 				{
+					"command": "adoWorkbench.exit",
+					"when": "view =~ /(azdopr|azdoprDashboard):azdo/ && viewItem =~ /pullrequest(:local)?:active|description/",
+					"group": "inline@2"
+				},
+				{
 					"command": "adoWorkbench.refreshPullRequest",
-					"when": "view == azdopr:azdo && viewItem =~ /pullrequest|description/",
+					"when": "view =~ /(azdopr|azdoprDashboard):azdo/ && viewItem =~ /pullrequest|description/",
 					"group": "pullrequest@2"
 				},
 				{
 					"command": "adoWorkbench.readyForReview",
-					"when": "view == azdopr:azdo && viewItem =~ /pullrequest(:local)?:(non)?active:draft/",
+					"when": "view =~ /(azdopr|azdoprDashboard):azdo/ && viewItem =~ /pullrequest(:local)?:(non)?active:draft/",
 					"group": "pullrequest@2"
 				},
 				{
 					"command": "adoWorkbench.convertToDraft",
-					"when": "view == azdopr:azdo && viewItem =~ /pullrequest(:local)?:(non)?active:ready/",
+					"when": "view =~ /(azdopr|azdoprDashboard):azdo/ && viewItem =~ /pullrequest(:local)?:(non)?active:ready/",
 					"group": "pullrequest@2"
 				},
 				{
 					"command": "adoWorkbench.vote",
-					"when": "view == azdopr:azdo && viewItem =~ /pullrequest/",
+					"when": "view =~ /(azdopr|azdoprDashboard):azdo/ && viewItem =~ /pullrequest/",
 					"group": "pullrequest@1"
 				},
 				{
 					"command": "adoWorkbench.openPullRequestInAzdo",
-					"when": "view == azdopr:azdo && viewItem =~ /pullrequest|description/",
+					"when": "view =~ /(azdopr|azdoprDashboard):azdo/ && viewItem =~ /pullrequest|description/",
 					"group": "pullrequest@3"
 				},
 				{
 					"command": "adoWorkbench.copyPullRequestUrl",
-					"when": "view == azdopr:azdo && viewItem =~ /pullrequest|description/",
+					"when": "view =~ /(azdopr|azdoprDashboard):azdo/ && viewItem =~ /pullrequest|description/",
 					"group": "pullrequest@4"
 				},
 				{
 					"command": "adoWorkbench.copyVscodeDeepLink",
-					"when": "view == azdopr:azdo && viewItem =~ /pullrequest|description/",
+					"when": "view =~ /(azdopr|azdoprDashboard):azdo/ && viewItem =~ /pullrequest|description/",
 					"group": "pullrequest@5"
 				},
 				{
 					"command": "adoWorkbench.copyShareableLink",
-					"when": "view == azdopr:azdo && viewItem =~ /pullrequest|description/",
+					"when": "view =~ /(azdopr|azdoprDashboard):azdo/ && viewItem =~ /pullrequest|description/",
 					"group": "pullrequest@6"
 				},
 				{
-					"command": "adoWorkbench.copyVscodeDeepLink",
-					"when": "view == azdopr:azdo && viewItem =~ /pullrequest/",
-					"group": "inline"
+					"command": "adoWorkbench.openAllDiffs",
+					"when": "view =~ /(azdopr|azdoprDashboard):azdo/ && viewItem =~ /pullrequest/",
+					"group": "inline@1"
 				},
 				{
 					"command": "adoWorkbench.openAllDiffs",
-					"when": "view == azdopr:azdo && viewItem =~ /pullrequest/",
-					"group": "inline"
-				},
-				{
-					"command": "adoWorkbench.openAllDiffs",
-					"when": "view == azdopr:azdo && viewItem =~ /pullrequest|description/",
+					"when": "view =~ /(azdopr|azdoprDashboard):azdo/ && viewItem =~ /pullrequest|description/",
 					"group": "pullrequest@2"
 				},
 				{
 					"command": "adoWorkbench.deleteLocalBranch",
-					"when": "view == azdopr:azdo && viewItem =~ /pullrequest:local:nonactive/",
+					"when": "view =~ /(azdopr|azdoprDashboard):azdo/ && viewItem =~ /pullrequest:local:nonactive/",
 					"group": "pullrequest@4"
 				},
 				{
 					"command": "adoWorkbench.openFileInAzdo",
-					"when": "view =~ /(azdopr|azdoprStatus):azdo/ && viewItem =~ /filechange/"
+					"when": "view =~ /(azdopr|azdoprDashboard|azdoprStatus):azdo/ && viewItem =~ /filechange/"
 				},
 				{
 					"command": "adoWorkbench.copyFileLinkInPullRequest",
-					"when": "view =~ /(azdopr|azdoprStatus):azdo/ && viewItem =~ /filechange/"
+					"when": "view =~ /(azdopr|azdoprDashboard|azdoprStatus):azdo/ && viewItem =~ /filechange/"
 				},
 				{
 					"command": "adoWorkbench.copyCommitHash",

@@ -10,6 +10,7 @@ import { PullRequestModel } from '../azdo/pullRequestModel';
 import { SETTINGS_NAMESPACE } from '../constants';
 import { GitFileChangeNode, RemoteFileChangeNode } from './treeNodes/fileChangeNode';
 import { RepositoryChangesNode } from './treeNodes/repositoryChangesNode';
+import { handleTreeCheckboxChange } from './treeNodes/treeCheckboxHandler';
 import { BaseTreeNode, TreeNode } from './treeNodes/treeNode';
 
 export class PullRequestChangesTreeDataProvider
@@ -31,8 +32,14 @@ export class PullRequestChangesTreeDataProvider
 		this._view = vscode.window.createTreeView('azdoprStatus:azdo', {
 			treeDataProvider: this,
 			showCollapseAll: true,
+			manageCheckboxStateManually: true,
 		});
 		this._context.subscriptions.push(this._view);
+		this._disposables.push(
+			this._view.onDidChangeCheckboxState(e => {
+				void handleTreeCheckboxChange(e, () => this.refresh());
+			}),
+		);
 
 		this._disposables.push(
 			vscode.workspace.onDidChangeConfiguration(async e => {

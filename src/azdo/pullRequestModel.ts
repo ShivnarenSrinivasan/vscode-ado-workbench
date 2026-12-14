@@ -1209,32 +1209,29 @@ export class PullRequestModel implements IPullRequestModel {
 		return this.fileChangeViewedState;
 	}
 
-	async markFileAsViewed(fileName: string): Promise<void> {
-		if (!fileName) {
+	async setFilesViewedState(fileNames: string[], viewed: ViewedState): Promise<void> {
+		const validNames = fileNames.filter(Boolean);
+		if (validNames.length === 0) {
 			return;
 		}
 		await this.azdoRepository.ensure();
 
-		const status: FileViewedStatus = { fileName: fileName, viewed: ViewedState.VIEWED };
+		const changed: FileViewedStatus[] = [];
+		for (const fileName of validNames) {
+			const status: FileViewedStatus = { fileName, viewed };
+			this.azdoRepository.setFileReviewedStatusForPr(this.getPullRequestId(), status);
+			this.fileChangeViewedState[fileName] = viewed;
+			changed.push(status);
+		}
+		this._onDidChangeFileViewedState.fire({ changed });
+	}
 
-		this.azdoRepository.setFileReviewedStatusForPr(this.getPullRequestId(), status);
-
-		this.fileChangeViewedState[status.fileName] = ViewedState.VIEWED;
-		this._onDidChangeFileViewedState.fire({ changed: [status] });
+	async markFileAsViewed(fileName: string): Promise<void> {
+		await this.setFilesViewedState([fileName], ViewedState.VIEWED);
 	}
 
 	async unmarkFileAsViewed(fileName: string): Promise<void> {
-		if (!fileName) {
-			return;
-		}
-		await this.azdoRepository.ensure();
-
-		const status: FileViewedStatus = { fileName: fileName, viewed: ViewedState.UNVIEWED };
-
-		this.azdoRepository.setFileReviewedStatusForPr(this.getPullRequestId(), status);
-
-		this.fileChangeViewedState[status.fileName] = ViewedState.UNVIEWED;
-		this._onDidChangeFileViewedState.fire({ changed: [status] });
+		await this.setFilesViewedState([fileName], ViewedState.UNVIEWED);
 	}
 
 	public getDiffTarget(): string {

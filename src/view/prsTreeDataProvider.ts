@@ -13,6 +13,7 @@ import { FileViewedDecorationProvider } from './fileViewedDecorationProvider';
 import { DecorationProvider } from './treeDecorationProvider';
 import { CategoryTreeNode, PRCategoryActionNode, PRCategoryActionType } from './treeNodes/categoryNode';
 import { PRNode } from './treeNodes/pullRequestNode';
+import { handleTreeCheckboxChange } from './treeNodes/treeCheckboxHandler';
 import { BaseTreeNode, TreeNode } from './treeNodes/treeNode';
 import { WorkspaceFolderNode } from './treeNodes/workspaceFolderNode';
 
@@ -67,9 +68,15 @@ export class PullRequestsTreeDataProvider implements vscode.TreeDataProvider<Tre
 		this._view = vscode.window.createTreeView('azdopr:azdo', {
 			treeDataProvider: this,
 			showCollapseAll: true,
+			manageCheckboxStateManually: true,
 		});
 
 		this._disposables.push(this._view);
+		this._disposables.push(
+			this._view.onDidChangeCheckboxState(e => {
+				void handleTreeCheckboxChange(e, node => this.refresh(node));
+			}),
+		);
 		this._childrenDisposables = [];
 
 		this._disposables.push(
@@ -102,7 +109,11 @@ export class PullRequestsTreeDataProvider implements vscode.TreeDataProvider<Tre
 
 		this._disposables.push(
 			vscode.workspace.onDidChangeConfiguration(e => {
-				if (e.affectsConfiguration(`${SETTINGS_NAMESPACE}.fileListLayout`)) {
+				if (
+					e.affectsConfiguration(`${SETTINGS_NAMESPACE}.fileListLayout`) ||
+					e.affectsConfiguration(`${SETTINGS_NAMESPACE}.showAvatars`) ||
+					e.affectsConfiguration(`${SETTINGS_NAMESPACE}.showHoverCards`)
+				) {
 					this._onDidChangeTreeData.fire();
 				}
 			}),

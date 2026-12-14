@@ -22,13 +22,18 @@ import { TreeNode, TreeNodeParent } from './treeNode';
  * Shared viewed-state tracking for file change nodes. Extracted so RemoteFileChangeNode and
  * FileChangeNode share one updateViewed implementation.
  */
-abstract class ViewedStateFileNode extends TreeNode {
+export abstract class ViewedStateFileNode extends TreeNode {
 	public abstract readonly pullRequest: PullRequestModel;
 	public abstract readonly status: GitChangeType;
 	public abstract readonly fileName: string;
 	public abstract resourceUri: vscode.Uri;
 	public contextValue?: string;
+	public checkboxState?: vscode.TreeItemCheckboxState | { state: vscode.TreeItemCheckboxState; tooltip?: string };
 	private _viewed: ViewedState | undefined;
+
+	get viewedState(): ViewedState {
+		return this._viewed ?? ViewedState.UNVIEWED;
+	}
 
 	updateViewed(viewed: ViewedState) {
 		if (this._viewed === viewed) {
@@ -37,6 +42,13 @@ abstract class ViewedStateFileNode extends TreeNode {
 
 		this._viewed = viewed;
 		this.contextValue = `filechange:${GitChangeType[this.status]}:${viewed === ViewedState.VIEWED ? 'viewed' : 'unviewed'}`;
+		this.checkboxState = {
+			state:
+				viewed === ViewedState.VIEWED
+					? vscode.TreeItemCheckboxState.Checked
+					: vscode.TreeItemCheckboxState.Unchecked,
+			tooltip: viewed === ViewedState.VIEWED ? 'Viewed' : 'Not viewed',
+		};
 		FileViewedDecorationProvider.updateFileViewedState(
 			this.resourceUri,
 			this.pullRequest.getPullRequestId(),
@@ -76,6 +88,7 @@ export class RemoteFileChangeNode extends ViewedStateFileNode implements vscode.
 		this.description = path.relative('.', path.dirname(fileName));
 		this.iconPath = vscode.ThemeIcon.File;
 		this.resourceUri = toResourceUri(vscode.Uri.parse(this.blobUrl), pullRequest.getPullRequestId(), fileName, status);
+		this.updateViewed(viewed);
 
 		this.command = {
 			title: 'show remote file',

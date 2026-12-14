@@ -355,11 +355,11 @@ export function registerCommands(
 			const baseUrl = vscode.workspace.getConfiguration(SETTINGS_NAMESPACE).get<string>('shareLinkBaseUrl')?.trim();
 			if (!baseUrl) {
 				const choice = await vscode.window.showErrorMessage(
-					'Set "azdoPullRequests.shareLinkBaseUrl" to your redirect page (e.g. https://pr.example.com) to copy a shareable link.',
+					'Set "adoWorkbench.shareLinkBaseUrl" to your redirect page (e.g. https://pr.example.com) to copy a shareable link.',
 					'Open Settings',
 				);
 				if (choice) {
-					vscode.commands.executeCommand('workbench.action.openSettings', 'azdoPullRequests.shareLinkBaseUrl');
+					vscode.commands.executeCommand('workbench.action.openSettings', 'adoWorkbench.shareLinkBaseUrl');
 				}
 				return;
 			}
@@ -862,8 +862,9 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('adoWorkbench.openDescription', async (argument: DescriptionNode | PullRequestModel) => {
-			const pullRequestModel = argument instanceof DescriptionNode ? argument.pullRequestModel : argument;
+		vscode.commands.registerCommand('adoWorkbench.openDescription', async (argument: PullRequestArg) => {
+			const pullRequestModel =
+				argument instanceof DescriptionNode || argument instanceof PRNode ? argument.pullRequestModel : argument;
 			const folderManager = reposManager.getManagerForPullRequestModel(pullRequestModel);
 			if (!folderManager) {
 				return;
@@ -905,14 +906,16 @@ export function registerCommands(
 	);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('adoWorkbench.openDescriptionToTheSide', async (descriptionNode: DescriptionNode) => {
-			const folderManager = reposManager.getManagerForPullRequestModel(descriptionNode.pullRequestModel);
+		vscode.commands.registerCommand('adoWorkbench.openDescriptionToTheSide', async (argument: DescriptionNode | PRNode) => {
+			const pr = argument.pullRequestModel;
+			const folderManager = reposManager.getManagerForPullRequestModel(pr);
 			if (!folderManager) {
 				return;
 			}
-			const pr = descriptionNode.pullRequestModel;
 			const pullRequest = ensurePR(folderManager, pr);
-			descriptionNode.reveal(descriptionNode, { select: true, focus: true });
+			if (argument instanceof DescriptionNode) {
+				argument.reveal(argument, { select: true, focus: true });
+			}
 			// Create and show a new webview
 			PullRequestOverviewPanel.createOrShow(
 				context.extensionPath,

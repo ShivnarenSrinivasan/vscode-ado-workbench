@@ -13,7 +13,7 @@ describe('Telemetry', () => {
 	});
 
 	it('should migrate deprecated optout setting', async () => {
-		const migrated = vscode.workspace.getConfiguration('azdoPullRequests.telemetry');
+		const migrated = vscode.workspace.getConfiguration('adoWorkbench.telemetry');
 		const target = vscode.ConfigurationTarget.Global;
 
 		// Reset the workspace

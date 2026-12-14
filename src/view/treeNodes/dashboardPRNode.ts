@@ -21,11 +21,18 @@ export class DashboardPRNode extends PRNode {
 		super(parent, folderReposManager, pullRequestModel, false);
 	}
 
+	override getCachedTooltip(): vscode.MarkdownString {
+		return super.getCachedTooltip(this._repoLabel);
+	}
+
 	getTreeItem(): vscode.TreeItem {
 		const item = super.getTreeItem();
 		// PRNode.getTreeItem always sets a plain string label.
 		item.label = `[${this._repoLabel}] ${item.label as string}`;
 		item.id = `dashboard#${this._repoLabel}#${item.id}`;
+		if (item.tooltip !== undefined) {
+			item.tooltip = this.getCachedTooltip();
+		}
 		return item;
 	}
 }

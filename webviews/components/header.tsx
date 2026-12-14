@@ -12,7 +12,7 @@ import * as React from 'react';
 
 import { useContext, useState } from 'react';
 
-import { checkIcon, editIcon, linkIcon } from './icon';
+import { checkIcon, copyIcon, diffIcon, editIcon } from './icon';
 import { Spaced } from './space';
 // eslint-disable-next-line import-x/no-named-as-default
 import Timestamp from './timestamp';
@@ -78,9 +78,21 @@ function Title({
 	isActive,
 }: Partial<PullRequest> & { isActive?: boolean }) {
 	const [inEditMode, setEditMode] = useState(false);
+	const [isOpeningDiffs, setOpeningDiffs] = useState(false);
 	const [currentTitle, setCurrentTitle] = useStateProp(title);
-	const { setTitle, refresh, copyLink, convertToDraft, updatePR } = useContext(PullRequestContext);
+	const { setTitle, refresh, copyLink, convertToDraft, updatePR, openAllDiffs } = useContext(PullRequestContext);
 	const canConvertToDraft = !isIssue && !isDraft && state === PullRequestStatus.Active;
+	const handleOpenAllDiffs = async () => {
+		if (isOpeningDiffs) {
+			return;
+		}
+		setOpeningDiffs(true);
+		try {
+			await openAllDiffs();
+		} finally {
+			setOpeningDiffs(false);
+		}
+	};
 	const editableTitle = inEditMode ? (
 		<form
 			className="editing-form title-editing-form"
@@ -105,7 +117,30 @@ function Title({
 		</form>
 	) : (
 		<h2>
-			{currentTitle} (<a href={url}>#{number}</a>)
+			<span className="title-text">
+				{currentTitle} (<a href={url}>#{number}</a>)
+			</span>
+			<span className="title-inline-actions">
+				<button
+					className="title-inline-action"
+					title="Copy pull request link"
+					aria-label="Copy pull request link"
+					onClick={copyLink}
+				>
+					{copyIcon}
+				</button>
+				{!isIssue ? (
+					<button
+						className="title-inline-action"
+						title={isOpeningDiffs ? 'Opening all changes...' : 'Open all changes in multi-diff editor'}
+						aria-label="Open all changes"
+						disabled={isOpeningDiffs}
+						onClick={handleOpenAllDiffs}
+					>
+						{diffIcon}
+					</button>
+				) : null}
+			</span>
 		</h2>
 	);
 
@@ -138,14 +173,6 @@ function Title({
 									{editIcon}
 								</button>
 							) : null}
-							<button
-								className="title-action"
-								title="Copy a link to this pull request"
-								aria-label="Copy link to pull request"
-								onClick={copyLink}
-							>
-								{linkIcon}
-							</button>
 							{canConvertToDraft ? (
 								<button
 									className="title-action title-action-text"

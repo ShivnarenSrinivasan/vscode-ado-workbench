@@ -284,7 +284,7 @@ export class CredentialStore implements vscode.Disposable {
 		vscode.window
 			.showErrorMessage(
 				vscode.l10n.t(
-					'Azure DevOps sign-in failed: could not determine your organization. Set "azdoPullRequests.orgUrl" in settings, or open a folder whose git remote points at an Azure DevOps URL. (The project name is optional.)',
+					'Azure DevOps sign-in failed: could not determine your organization. Set "adoWorkbench.orgUrl" in settings, or open a folder whose git remote points at an Azure DevOps URL. (The project name is optional.)',
 				),
 				vscode.l10n.t('Open Settings'),
 			)

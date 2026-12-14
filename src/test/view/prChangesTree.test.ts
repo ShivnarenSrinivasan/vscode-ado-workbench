@@ -22,7 +22,11 @@ describe('PullRequestChangesTreeDataProvider', function () {
 
 	it('refreshes before revealing the view, so the refresh cannot cancel its first load', async function () {
 		const events: string[] = [];
-		sinon.stub(vscode.window, 'createTreeView').returns({ onDidChangeVisibility: noopEvent, dispose: () => {} } as never);
+		sinon.stub(vscode.window, 'createTreeView').returns({
+			onDidChangeVisibility: noopEvent,
+			onDidChangeCheckboxState: noopEvent,
+			dispose: () => {},
+		} as never);
 		sinon.stub(vscode.commands, 'executeCommand').callsFake(async (command: string) => {
 			events.push(command);
 		});

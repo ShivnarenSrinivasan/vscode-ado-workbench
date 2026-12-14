@@ -32,7 +32,6 @@ export class DecorationProvider implements vscode.FileDecorationProvider {
 			if (this.fileViewedState.get(key) === ViewedState.VIEWED) {
 				return {
 					propagate: false,
-					badge: '✓',
 					tooltip: 'Viewed',
 				};
 			}

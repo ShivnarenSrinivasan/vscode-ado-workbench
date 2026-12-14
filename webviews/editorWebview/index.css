@@ -501,6 +501,44 @@ body button .icon {
 	margin: 0;
 }
 
+.overview-title h2 .title-inline-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--azdo-space-1);
+	margin-left: var(--azdo-space-2);
+	vertical-align: middle;
+}
+
+.overview-title h2 .title-inline-action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	height: 26px;
+	width: 26px;
+	padding: 0;
+	background: transparent;
+	border: 1px solid transparent;
+	border-radius: var(--azdo-radius-md);
+	color: var(--azdo-muted);
+	cursor: pointer;
+}
+
+.overview-title h2 .title-inline-action .icon {
+	margin: 0;
+}
+
+.overview-title h2 .title-inline-action:hover:enabled,
+.overview-title h2 .title-inline-action:focus-visible:enabled {
+	background: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
+}
+
+.overview-title h2 .title-inline-action:disabled {
+	opacity: 0.5;
+	cursor: wait;
+}
+
 .overview-title textarea {
 	min-height: 50px;
 }
